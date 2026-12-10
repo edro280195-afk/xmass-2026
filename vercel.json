@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://CAMBIA-ESTO-POR-TU-API.onrender.com/api/:path*"
+      "destination": "https://xmass-api.onrender.com/api/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
