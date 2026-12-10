@@ -2,337 +2,270 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Activity } from '../../core/models';
+import { FeedbackService } from '../../core/feedback.service';
+import { errorMessage, firstName, formatClock } from '../../core/format';
+import { Activity, ActivityRequirement, RequirementAction } from '../../core/models';
+import { IconComponent } from '../../shared/icon.component';
+import { SheetComponent } from '../../shared/sheet.component';
 
 @Component({
   selector: 'app-activities',
-  standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, IconComponent, SheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-6">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span class="text-xs font-bold tracking-wider text-red-300 uppercase">Fase 3</span>
-          <h1 class="font-display text-3xl font-bold text-amber-50">
-            🪅 Actividades y Qué se Ocupa
-          </h1>
-          <p class="mt-1 text-xs text-emerald-100/75">
-            Vota tus actividades favoritas y aparta los materiales necesarios para que nada se quede a medias.
-          </p>
+    <div class="page">
+      <h1 class="title rise">Juegos</h1>
+      <p class="lede rise mt-2" style="--i: 1">Qué vamos a jugar y qué hace falta para que salga.</p>
+
+      @if (loadError()) {
+        <p class="lede mt-6">{{ loadError() }}</p>
+        <button type="button" class="btn btn-primary mt-4 w-full" (click)="load()">Intentar de nuevo</button>
+      } @else if (loading()) {
+        <div class="mt-6 space-y-3" aria-label="Cargando">
+          <div class="skeleton h-14"></div>
+          <div class="skeleton h-40"></div>
         </div>
-
-        <button
-          type="button"
-          (click)="showForm.set(!showForm())"
-          class="cursor-pointer rounded-2xl bg-gradient-to-r from-red-600 to-amber-500 px-5 py-2.5 text-xs font-extrabold text-white shadow-lg"
-        >
-          {{ showForm() ? 'Cerrar' : '+ Proponer actividad' }}
+      } @else {
+        <button type="button" class="btn btn-primary rise mt-5 w-full" style="--i: 2" (click)="openForm()">
+          <app-icon name="plus" />
+          Proponer un juego
         </button>
-      </div>
 
-      @if (showForm()) {
-        <form
-          (ngSubmit)="createActivity()"
-          class="festive-card animate-slide-in space-y-4 rounded-3xl p-6"
-        >
-          <h2 class="font-display text-lg font-bold text-amber-50">Nueva actividad</h2>
-          <div class="grid gap-3 sm:grid-cols-6">
-            <input
-              type="text"
-              name="emoji"
-              [ngModel]="newEmoji()"
-              (ngModelChange)="newEmoji.set($event)"
-              placeholder="🎉"
-              class="rounded-xl border border-white/15 bg-black/30 px-3 py-2.5 text-center text-lg text-white"
-            />
-            <input
-              type="text"
-              name="title"
-              [ngModel]="newTitle()"
-              (ngModelChange)="newTitle.set($event)"
-              placeholder="Ej. Karaoke Navideño / Juego de Sillas"
-              class="rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white sm:col-span-3"
-            />
-            <input
-              type="text"
-              name="time"
-              [ngModel]="newTime()"
-              (ngModelChange)="newTime.set($event)"
-              placeholder="Hora aprox. (21:00)"
-              class="rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white sm:col-span-2"
-            />
-          </div>
-          <textarea
-            name="desc"
-            rows="2"
-            [ngModel]="newDescription()"
-            (ngModelChange)="newDescription.set($event)"
-            placeholder="¿Cómo se juega o de qué trata?"
-            class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-          ></textarea>
-          <div>
-            <label class="mb-1 block text-xs font-semibold text-amber-200">
-              ¿Qué materiales se ocupan? (sepáralos por comas)
-            </label>
-            <input
-              type="text"
-              name="reqs"
-              [ngModel]="newRequirementsCsv()"
-              (ngModelChange)="newRequirementsCsv.set($event)"
-              placeholder="Ej. Micrófono, Bocina, Premios chicos"
-              class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-            />
-          </div>
-          <div class="flex justify-end">
-            <button
-              type="submit"
-              [disabled]="saving() || !newTitle().trim()"
-              class="cursor-pointer rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-emerald-950 disabled:opacity-45"
-            >
-              {{ saving() ? 'Creando...' : 'Publicar actividad' }}
-            </button>
-          </div>
-        </form>
-      }
+        @for (activity of activities(); track activity.id) {
+          <article class="section">
+            <h2 class="heading">{{ activity.title }}</h2>
+            @if (activity.scheduledTime) {
+              <p class="font-display mt-1 text-glacier-200 italic">A las {{ clock(activity.scheduledTime) }}</p>
+            }
+            @if (activity.description) {
+              <p class="lede mt-2">{{ activity.description }}</p>
+            }
 
-      <!-- Activities Cards -->
-      <div class="grid gap-5 lg:grid-cols-2">
-        @for (act of activities(); track act.id) {
-          <div class="festive-card flex flex-col justify-between rounded-3xl p-6">
-            <div>
-              <div class="mb-3 flex items-start justify-between gap-3">
-                <div class="flex items-center gap-3">
-                  <span
-                    class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-2xl"
-                  >
-                    {{ act.emoji }}
-                  </span>
-                  <div>
-                    <h2 class="font-display text-xl font-bold text-amber-50">{{ act.title }}</h2>
-                    <div class="flex items-center gap-2 text-xs text-emerald-200/70">
-                      @if (act.scheduledTime) {
-                        <span>🕒 {{ act.scheduledTime }}</span>
-                        <span>·</span>
-                      }
-                      <span>Propuesto por {{ act.createdByName }}</span>
-                    </div>
+            <ul class="rows mt-3">
+              @for (need of activity.requirements; track need.id) {
+                <li class="row">
+                  @if (need.status === 'READY') {
+                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-night-900">
+                      <app-icon name="check" />
+                    </span>
+                  } @else if (need.status === 'CLAIMED') {
+                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-glacier-300 text-glacier-300">
+                      <app-icon name="users" size="h-4 w-4" />
+                    </span>
+                  } @else {
+                    <span class="h-9 w-9 shrink-0 rounded-full border-2 border-dashed border-glacier-200/40"></span>
+                  }
+
+                  <div class="min-w-0 flex-1">
+                    <p class="leading-snug font-semibold" [class.text-frost]="need.status === 'READY'">
+                      {{ need.itemName }}
+                    </p>
+                    <p class="meta">{{ needDetail(need) }}</p>
                   </div>
-                </div>
 
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    (click)="toggleVote(act.id)"
-                    class="cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition"
-                    [class]="
-                      act.hasVoted
-                        ? 'border-amber-300 bg-amber-400/25 text-amber-100'
-                        : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/15'
-                    "
-                  >
-                    👍 {{ act.votesCount }}
-                  </button>
-                  @if (auth.isAdmin() || act.createdByMemberId === auth.member()?.id) {
-                    <button
-                      type="button"
-                      (click)="deleteActivity(act.id)"
-                      class="cursor-pointer text-xs text-red-300/70 hover:text-red-200"
-                    >
-                      🗑️
+                  @if (need.status === 'PENDING') {
+                    <button type="button" class="btn btn-secondary btn-sm shrink-0" (click)="act(need, 'CLAIM_SELF')">
+                      Yo lo llevo
+                    </button>
+                    @if (canEdit(activity)) {
+                      <button type="button" class="icon-btn -ml-2" [attr.aria-label]="'Quitar ' + need.itemName" (click)="removeNeed(need)">
+                        <app-icon name="x" />
+                      </button>
+                    }
+                  } @else if (isMine(need)) {
+                    @if (need.status === 'CLAIMED') {
+                      <button type="button" class="btn btn-light btn-sm shrink-0" (click)="act(need, 'MARK_READY')">
+                        Ya lo tengo
+                      </button>
+                    }
+                    <button type="button" class="icon-btn -ml-2" [attr.aria-label]="'Dejar libre ' + need.itemName" (click)="act(need, 'UNCLAIM')">
+                      <app-icon name="x" />
                     </button>
                   }
-                </div>
-              </div>
-
-              @if (act.description) {
-                <p class="mb-4 text-sm text-emerald-100/80">{{ act.description }}</p>
+                </li>
               }
+            </ul>
 
-              <!-- Materials checklist -->
-              <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
-                <div class="mb-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase">
-                  📋 Qué se ocupa ({{ act.requirements.length }})
-                </div>
+            <form class="mt-2 flex gap-2" (ngSubmit)="addNeed(activity.id)">
+              <input
+                class="field"
+                maxlength="80"
+                [name]="'need-' + activity.id"
+                [attr.aria-label]="'Algo más que se necesita para ' + activity.title"
+                placeholder="¿Hace falta algo más?"
+                [ngModel]="draft(activity.id)"
+                (ngModelChange)="setDraft(activity.id, $event)"
+              />
+              <button type="submit" class="btn btn-secondary !w-[3.25rem] shrink-0 !px-0" aria-label="Agregar" [disabled]="!draft(activity.id).trim()">
+                <app-icon name="plus" />
+              </button>
+            </form>
 
-                <div class="space-y-2">
-                  @for (req of act.requirements; track req.id) {
-                    <div
-                      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/5 bg-white/5 px-3 py-2 text-xs"
-                    >
-                      <div>
-                        <span
-                          class="font-semibold"
-                          [class]="
-                            req.status === 'READY'
-                              ? 'text-emerald-300 line-through'
-                              : 'text-amber-50'
-                          "
-                        >
-                          {{ req.itemName }}
-                        </span>
-                        <span class="ml-1 text-white/55">({{ req.quantity }})</span>
-                        @if (req.assignedMemberName || req.assignedFamilyName) {
-                          <div class="mt-0.5 text-[11px] text-amber-200/85">
-                            Lleva: {{ req.assignedMemberName || req.assignedFamilyName }}
-                          </div>
-                        }
-                      </div>
-
-                      <div class="flex items-center gap-1">
-                        @if (req.status === 'PENDING') {
-                          <button
-                            type="button"
-                            (click)="reqAction(req.id, 'CLAIM_SELF')"
-                            class="cursor-pointer rounded-lg bg-amber-400/20 px-2 py-1 font-bold text-amber-100 hover:bg-amber-400/35"
-                          >
-                            Yo
-                          </button>
-                          <button
-                            type="button"
-                            (click)="reqAction(req.id, 'CLAIM_FAMILY')"
-                            class="cursor-pointer rounded-lg bg-emerald-500/20 px-2 py-1 font-bold text-emerald-100 hover:bg-emerald-500/35"
-                          >
-                            Familia
-                          </button>
-                        } @else {
-                          @if (req.status !== 'READY') {
-                            <button
-                              type="button"
-                              (click)="reqAction(req.id, 'MARK_READY')"
-                              class="cursor-pointer rounded-lg bg-emerald-500 px-2 py-1 font-bold text-emerald-950"
-                            >
-                              ✅ Listo
-                            </button>
-                          }
-                          <button
-                            type="button"
-                            (click)="reqAction(req.id, 'UNCLAIM')"
-                            class="cursor-pointer rounded-lg bg-white/10 px-2 py-1 text-white/75"
-                          >
-                            Soltar
-                          </button>
-                        }
-                        <button
-                          type="button"
-                          (click)="deleteReq(req.id)"
-                          class="cursor-pointer px-1 text-red-300/60 hover:text-red-200"
-                          title="Quitar material"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  } @empty {
-                    <p class="text-xs text-white/50">Sin materiales registrados aún.</p>
-                  }
-                </div>
-
-                <!-- Add material inline -->
-                <div class="mt-3 flex gap-2">
-                  <input
-                    type="text"
-                    [ngModel]="reqInputs()[act.id] || ''"
-                    (ngModelChange)="setReqInput(act.id, $event)"
-                    (keyup.enter)="addReq(act.id)"
-                    placeholder="+ Agregar material que falte..."
-                    class="flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-xs text-white focus:border-amber-300 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    (click)="addReq(act.id)"
-                    class="cursor-pointer rounded-xl bg-amber-400/20 px-3 py-1.5 text-xs font-bold text-amber-100 hover:bg-amber-400/35"
-                  >
-                    Agregar
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+            @if (canEdit(activity)) {
+              <button type="button" class="link mt-2 !text-berry-300" (click)="removeActivity(activity)">
+                Quitar este juego
+              </button>
+            }
+          </article>
+        } @empty {
+          <p class="lede mt-10 text-center">Todavía no hay juegos. ¿Piñata? ¿Lotería? Propón el primero.</p>
         }
-      </div>
+      }
     </div>
+
+    @if (formOpen()) {
+      <app-sheet title="Proponer un juego" (closed)="formOpen.set(false)">
+        <form (ngSubmit)="create()">
+          <label class="field-label" for="game-title">¿Cómo se llama?</label>
+          <input id="game-title" name="title" class="field" maxlength="80" placeholder="Lotería navideña" [ngModel]="title()" (ngModelChange)="title.set($event)" />
+
+          <label class="field-label mt-4" for="game-time">¿A qué hora? (opcional)</label>
+          <input id="game-time" name="time" type="time" class="field" [ngModel]="time()" (ngModelChange)="time.set($event)" />
+
+          <label class="field-label mt-4" for="game-description">¿De qué trata?</label>
+          <textarea id="game-description" name="description" rows="3" class="field" maxlength="300" [ngModel]="description()" (ngModelChange)="description.set($event)"></textarea>
+
+          <label class="field-label mt-4" for="game-needs">¿Qué se necesita? Separa con comas.</label>
+          <input id="game-needs" name="needs" class="field" placeholder="Tablas, frijolitos, premios" [ngModel]="needs()" (ngModelChange)="needs.set($event)" />
+
+          <button type="submit" class="btn btn-primary mt-6 w-full" [disabled]="saving() || !title().trim()">
+            Proponer
+          </button>
+        </form>
+      </app-sheet>
+    }
   `,
 })
 export class ActivitiesComponent implements OnInit {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
 
+  readonly clock = formatClock;
   readonly activities = signal<Activity[]>([]);
-  readonly showForm = signal(false);
-  readonly newEmoji = signal('🎉');
-  readonly newTitle = signal('');
-  readonly newTime = signal('');
-  readonly newDescription = signal('');
-  readonly newRequirementsCsv = signal('');
+  readonly loading = signal(true);
+  readonly loadError = signal('');
   readonly saving = signal(false);
+  readonly drafts = signal<Record<string, string>>({});
 
-  readonly reqInputs = signal<Record<string, string>>({});
+  readonly formOpen = signal(false);
+  readonly title = signal('');
+  readonly time = signal('');
+  readonly description = signal('');
+  readonly needs = signal('');
 
   async ngOnInit(): Promise<void> {
-    this.activities.set(await this.api.getActivities());
+    await this.load();
   }
 
-  setReqInput(activityId: string, val: string): void {
-    this.reqInputs.update((curr) => ({ ...curr, [activityId]: val }));
-  }
-
-  async createActivity(): Promise<void> {
-    if (!this.newTitle().trim()) return;
-    this.saving.set(true);
+  async load(): Promise<void> {
+    this.loadError.set('');
     try {
-      const reqs = this.newRequirementsCsv()
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((itemName) => ({ itemName, quantity: '1' }));
-
-      await this.api.createActivity({
-        title: this.newTitle().trim(),
-        emoji: this.newEmoji().trim() || '🎉',
-        scheduledTime: this.newTime().trim(),
-        description: this.newDescription().trim(),
-        requirements: reqs,
-      });
-      this.newTitle.set('');
-      this.newTime.set('');
-      this.newDescription.set('');
-      this.newRequirementsCsv.set('');
-      this.showForm.set(false);
       this.activities.set(await this.api.getActivities());
-    } finally {
-      this.saving.set(false);
+      this.loading.set(false);
+    } catch (error) {
+      this.loadError.set(errorMessage(error, 'No se pudieron cargar los juegos.'));
     }
   }
 
-  async toggleVote(id: string): Promise<void> {
-    await this.api.toggleActivityVote(id);
-    this.activities.set(await this.api.getActivities());
+  isMine(need: ActivityRequirement): boolean {
+    return this.auth.isAdmin() || need.assignedFamilyId === this.auth.family()?.id;
   }
 
-  async deleteActivity(id: string): Promise<void> {
-    await this.api.deleteActivity(id);
-    this.activities.set(await this.api.getActivities());
+  canEdit(activity: Activity): boolean {
+    return this.auth.isAdmin() || activity.createdByMemberId === this.auth.member()?.id;
   }
 
-  async addReq(activityId: string): Promise<void> {
-    const val = (this.reqInputs()[activityId] || '').trim();
-    if (!val) return;
-    await this.api.addActivityRequirement(activityId, { itemName: val });
-    this.setReqInput(activityId, '');
-    this.activities.set(await this.api.getActivities());
+  needDetail(need: ActivityRequirement): string {
+    const quantity = need.quantity && need.quantity !== '1' ? `${need.quantity}. ` : '';
+    const who = need.assignedMemberName
+      ? firstName(need.assignedMemberName)
+      : need.assignedFamilyAlias;
+    if (need.status === 'READY') return `${quantity}Listo${who ? `, gracias a ${who}` : ''}`;
+    if (need.status === 'CLAIMED') return `${quantity}Lo lleva ${who ?? 'alguien'}`;
+    return `${quantity}Sin dueño`;
   }
 
-  async reqAction(
-    reqId: string,
-    action: 'CLAIM_SELF' | 'CLAIM_FAMILY' | 'UNCLAIM' | 'MARK_READY',
-  ): Promise<void> {
-    await this.api.updateActivityRequirement(reqId, { action });
-    this.activities.set(await this.api.getActivities());
+  openForm(): void {
+    this.title.set('');
+    this.time.set('');
+    this.description.set('');
+    this.needs.set('');
+    this.formOpen.set(true);
   }
 
-  async deleteReq(reqId: string): Promise<void> {
-    await this.api.deleteActivityRequirement(reqId);
+  draft(activityId: string): string {
+    return this.drafts()[activityId] ?? '';
+  }
+
+  setDraft(activityId: string, value: string): void {
+    this.drafts.update((current) => ({ ...current, [activityId]: value }));
+  }
+
+  async create(): Promise<void> {
+    if (!this.title().trim()) return;
+    this.saving.set(true);
+    const done = await this.feedback.run(async () => {
+      await this.api.createActivity({
+        title: this.title().trim(),
+        scheduledTime: this.time(),
+        description: this.description().trim(),
+        requirements: this.needs()
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((itemName) => ({ itemName })),
+      });
+      await this.refresh();
+    }, 'Juego propuesto');
+    this.saving.set(false);
+    if (done) this.formOpen.set(false);
+  }
+
+  async addNeed(activityId: string): Promise<void> {
+    const itemName = (this.drafts()[activityId] ?? '').trim();
+    if (!itemName) return;
+    const done = await this.feedback.run(async () => {
+      await this.api.addActivityRequirement(activityId, itemName);
+      await this.refresh();
+    });
+    if (done) this.setDraft(activityId, '');
+  }
+
+  async act(need: ActivityRequirement, action: RequirementAction): Promise<void> {
+    await this.feedback.run(async () => {
+      await this.api.updateActivityRequirement(need.id, action);
+      await this.refresh();
+    });
+  }
+
+  async removeNeed(need: ActivityRequirement): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: 'Quitar de la lista',
+      message: `"${need.itemName}" ya no aparecerá en este juego.`,
+      confirmLabel: 'Sí, quitarlo',
+    });
+    if (!accepted) return;
+    await this.feedback.run(async () => {
+      await this.api.deleteActivityRequirement(need.id);
+      await this.refresh();
+    });
+  }
+
+  async removeActivity(activity: Activity): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: 'Quitar juego',
+      message: `"${activity.title}" y su lista de materiales se borrarán.`,
+      confirmLabel: 'Sí, quitarlo',
+    });
+    if (!accepted) return;
+    await this.feedback.run(async () => {
+      await this.api.deleteActivity(activity.id);
+      await this.refresh();
+    }, 'Juego quitado');
+  }
+
+  private async refresh(): Promise<void> {
     this.activities.set(await this.api.getActivities());
   }
 }

@@ -1,22 +1,27 @@
+export type RsvpStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED';
+export type PinMode = 'FAMILY' | 'GLOBAL';
+
 export interface ItineraryItem {
   id: string;
   time: string;
   title: string;
   description?: string;
-  emoji?: string;
 }
 
-export interface EventConfig {
-  id: string;
+export interface PublicEvent {
   title: string;
   subtitle: string;
   eventDate: string;
+}
+
+export interface EventConfig extends PublicEvent {
+  id: string;
   locationName: string;
   locationAddress: string;
   mapsUrl: string;
   wazeUrl: string;
   itinerary: ItineraryItem[];
-  pinMode: 'FAMILY' | 'GLOBAL';
+  pinMode: PinMode;
   sharedPin?: string | null;
   giftBudget: number;
   secretSantaLocked: boolean;
@@ -25,6 +30,9 @@ export interface EventConfig {
   spotifyPlaylistId?: string | null;
   spotifyPlaylistUrl?: string | null;
   spotifyPlaylistName?: string | null;
+  heroPhotoId: string | null;
+  heroPhotoPath: string | null;
+  inviteCode: string | null;
 }
 
 export interface Member {
@@ -33,26 +41,36 @@ export interface Member {
   fullName: string;
   isAdult: boolean;
   isAdmin: boolean;
-  rsvpStatus: 'PENDING' | 'CONFIRMED' | 'DECLINED';
+  rsvpStatus: RsvpStatus;
   onboardingSeen?: boolean;
   secretSantaOptIn?: boolean;
   wishlist?: string[];
 }
 
-export interface FamilyGroup {
+export interface FamilyProfile {
   id: string;
   name: string;
   alias: string;
   avatarEmoji: string;
   accentColor: string;
+}
+
+export interface FamilyGroup extends FamilyProfile {
   hasPin?: boolean;
   pin?: string | null;
   members: Member[];
 }
 
+/** Lo mínimo que se muestra antes de iniciar sesión. */
+export interface LoginFamily extends FamilyProfile {
+  hasPin: boolean;
+  members: Array<{ id: string; fullName: string; isAdult: boolean }>;
+}
+
 export interface AliasSuggestion {
   alias: string;
   emoji: string;
+  emblem?: string;
   accentColor: string;
 }
 
@@ -60,7 +78,6 @@ export interface Announcement {
   id: string;
   title: string;
   body: string;
-  emoji: string;
   pinned: boolean;
   authorMemberId?: string | null;
   authorName?: string;
@@ -68,44 +85,20 @@ export interface Announcement {
   createdAt: string;
 }
 
-export interface EventSummary {
-  familiesCount: number;
-  rsvp: {
-    totalMembers: number;
-    confirmedTotal: number;
-    confirmedAdults: number;
-    confirmedKids: number;
-    pending: number;
-  };
-  shopping: {
-    total: number;
-    pending: number;
-    claimed: number;
-    purchased: number;
-  };
-  activities: {
-    total: number;
-    requirementsTotal: number;
-    requirementsReady: number;
-  };
-  expenses: {
-    count: number;
-    totalSpent: number;
-    sharePerAdult: number;
-  };
-  secretSanta: {
-    participantsCount: number;
-  };
-  playlist: {
-    tracksCount: number;
-  };
-  announcements: Announcement[];
-}
+export type ShoppingCategory =
+  | 'CENA'
+  | 'BEBIDAS'
+  | 'POSTRES'
+  | 'DESECHABLES'
+  | 'DECORACION'
+  | 'OTROS';
+
+export type ShoppingAction = 'CLAIM_SELF' | 'CLAIM_FAMILY' | 'UNCLAIM' | 'MARK_PURCHASED';
 
 export interface ShoppingItem {
   id: string;
   title: string;
-  category: 'CENA' | 'BEBIDAS' | 'POSTRES' | 'DESECHABLES' | 'DECORACION' | 'OTROS';
+  category: ShoppingCategory;
   quantity: string;
   notes: string;
   status: 'PENDING' | 'CLAIMED' | 'PURCHASED';
@@ -119,6 +112,8 @@ export interface ShoppingItem {
   createdByMemberId: string | null;
   createdByName: string | null;
 }
+
+export type RequirementAction = 'CLAIM_SELF' | 'CLAIM_FAMILY' | 'UNCLAIM' | 'MARK_READY';
 
 export interface ActivityRequirement {
   id: string;
@@ -138,11 +133,8 @@ export interface Activity {
   title: string;
   description: string;
   scheduledTime: string;
-  emoji: string;
   createdByMemberId: string | null;
   createdByName: string;
-  votesCount: number;
-  hasVoted: boolean;
   requirements: ActivityRequirement[];
 }
 
@@ -155,7 +147,6 @@ export interface ExpenseItem {
   paidByMemberName: string | null;
   paidByFamilyName: string | null;
   paidByFamilyAlias: string | null;
-  paidByFamilyEmoji: string | null;
   notes: string;
   createdAt: string;
 }
@@ -195,19 +186,21 @@ export interface ExpensesResponse {
   };
 }
 
+export interface SecretSantaParticipant {
+  id: string;
+  fullName: string;
+  familyName: string;
+  familyAlias: string;
+  familyEmoji: string;
+  wishlist: string[];
+}
+
 export interface SecretSantaResponse {
   budget: number;
   locked: boolean;
   myOptIn: boolean;
   myWishlist: string[];
-  participants: Array<{
-    id: string;
-    fullName: string;
-    familyName: string;
-    familyAlias: string;
-    familyEmoji: string;
-    wishlist: string[];
-  }>;
+  participants: SecretSantaParticipant[];
   myAssignment: {
     revealed: boolean;
     receiverId: string;
@@ -242,7 +235,6 @@ export interface PlaylistTrack {
   addedByMemberId: string | null;
   addedByName: string;
   addedByFamilyAlias: string;
-  addedByFamilyEmoji: string;
   syncedToSpotify: boolean;
   votesCount: number;
   hasVoted: boolean;
@@ -255,4 +247,18 @@ export interface PlaylistResponse {
   playlistUrl: string | null;
   playlistName: string;
   tracks: PlaylistTrack[];
+}
+
+export interface Photo {
+  id: string;
+  caption: string;
+  width: number;
+  height: number;
+  createdAt: string;
+  authorName: string | null;
+  familyAlias: string | null;
+  isCover: boolean;
+  canDelete: boolean;
+  imagePath: string;
+  thumbPath: string;
 }

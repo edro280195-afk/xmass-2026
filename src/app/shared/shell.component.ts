@@ -1,319 +1,332 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { AliasSuggestion } from '../core/models';
+import { FeedbackService } from '../core/feedback.service';
+import { cleanName } from '../core/format';
+import { saveInviteCode, whatsappInviteUrl } from '../core/invite';
+import { FamilyAvatarComponent } from './family-avatar.component';
+import { FAMILY_EMBLEMS, FestiveIconComponent } from './festive-icon.component';
+import { IconComponent, IconName } from './icon.component';
+import { SheetComponent } from './sheet.component';
+
+interface NavLink {
+  path: string;
+  label: string;
+  icon: IconName;
+  detail?: string;
+}
+
+export const FAMILY_COLORS = [
+  '#e11d38',
+  '#0284c7',
+  '#2563eb',
+  '#0891b2',
+  '#be123c',
+  '#4f46e5',
+  '#0f766e',
+];
 
 @Component({
   selector: 'app-shell',
-  standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule],
+  imports: [
+    FormsModule,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    FamilyAvatarComponent,
+    FestiveIconComponent,
+    IconComponent,
+    SheetComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="relative z-10 flex min-h-screen flex-col pb-20 md:pb-6">
-      <!-- Top Navbar -->
-      <header
-        class="sticky top-0 z-30 border-b border-amber-200/15 bg-[#091b15]/85 backdrop-blur-xl"
+    <header class="pointer-events-none absolute inset-x-0 top-0 z-30">
+      <div
+        class="mx-auto flex max-w-xl items-center justify-between px-5 pt-[calc(env(safe-area-inset-top)+4rem)]"
       >
-        <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <a routerLink="/" class="flex items-center gap-2.5">
-            <span
-              class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-red-600 to-amber-500 text-xl shadow-md shadow-red-950/50"
+        <a
+          routerLink="/"
+          class="font-display pointer-events-auto flex min-h-11 items-center text-xl font-bold italic [text-shadow:0_2px_12px_rgba(2,8,21,0.9)]"
+        >
+          Navidad 2026
+        </a>
+        <button
+          type="button"
+          class="pointer-events-auto rounded-full shadow-[0_6px_20px_rgba(2,8,21,0.55)]"
+          aria-label="Mi casa"
+          (click)="openProfile()"
+        >
+          <app-family-avatar
+            [emblem]="auth.family()?.avatarEmoji ?? 'snowflake'"
+            [color]="auth.family()?.accentColor ?? '#0284c7'"
+          />
+        </button>
+      </div>
+    </header>
+
+    <!-- Sin z-index a propósito: así las hojas de cada pantalla quedan sobre la barra. -->
+    <main class="relative pb-[calc(env(safe-area-inset-bottom)+7rem)]">
+      <router-outlet />
+    </main>
+
+    <nav
+      aria-label="Principal"
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-glacier-200/15 bg-[#041030]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+    >
+      <ul class="mx-auto grid max-w-xl grid-cols-5">
+        @for (link of mainLinks; track link.path) {
+          <li>
+            <a
+              [routerLink]="link.path"
+              routerLinkActive="!text-snow"
+              [routerLinkActiveOptions]="{ exact: true }"
+              #active="routerLinkActive"
+              [attr.aria-current]="active.isActive ? 'page' : null"
+              class="flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[0.75rem] font-semibold text-frost transition-colors"
             >
-              🎄
+              <span
+                class="grid h-8 w-14 place-items-center rounded-full transition-colors duration-300"
+                [class.bg-berry-600]="active.isActive"
+              >
+                <app-icon [name]="link.icon" size="h-[1.35rem] w-[1.35rem]" />
+              </span>
+              {{ link.label }}
+            </a>
+          </li>
+        }
+        <li>
+          <button
+            type="button"
+            class="flex min-h-[4.25rem] w-full flex-col items-center justify-center gap-1 text-[0.75rem] font-semibold text-frost"
+            (click)="menuOpen.set(true)"
+          >
+            <span class="grid h-8 w-14 place-items-center">
+              <app-icon name="more" size="h-6 w-6" />
             </span>
-            <div>
-              <div class="font-display text-lg leading-tight font-bold text-amber-50">
-                Navidad 2026
-              </div>
-              <div class="text-[11px] font-medium text-amber-200/75">24 de Diciembre</div>
-            </div>
-          </a>
+            Más
+          </button>
+        </li>
+      </ul>
+    </nav>
 
-          <!-- Desktop Nav -->
-          <nav class="hidden items-center gap-1 md:flex" aria-label="Fases de organización">
-            @for (item of navItems; track item.path) {
-              <a
-                [routerLink]="item.path"
-                routerLinkActive="bg-amber-400/20 text-amber-200 border-amber-300/35"
-                [routerLinkActiveOptions]="{ exact: item.path === '/' }"
-                class="flex items-center gap-1.5 rounded-xl border border-transparent px-3 py-2 text-xs font-semibold text-emerald-100/80 transition hover:bg-white/5 hover:text-amber-100"
-              >
-                <span>{{ item.icon }}</span>
-                <span>{{ item.label }}</span>
+    @if (menuOpen()) {
+      <app-sheet title="Más cosas" (closed)="menuOpen.set(false)">
+        <ul class="rows">
+          @for (link of moreLinks; track link.path) {
+            <li>
+              <a [routerLink]="link.path" class="row" (click)="menuOpen.set(false)">
+                <span class="grid h-11 w-11 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                  <app-icon [name]="link.icon" />
+                </span>
+                <span class="flex-1">
+                  <span class="block font-bold">{{ link.label }}</span>
+                  <span class="meta block">{{ link.detail }}</span>
+                </span>
+                <app-icon name="chevron" class="text-frost" />
               </a>
-            }
-            @if (auth.isAdmin()) {
-              <a
-                routerLink="/admin"
-                routerLinkActive="bg-red-500/25 text-amber-100 border-red-400/40"
-                class="flex items-center gap-1.5 rounded-xl border border-transparent px-3 py-2 text-xs font-semibold text-amber-200/90 transition hover:bg-white/5"
-              >
-                <span>⚙️</span>
-                <span>Admin</span>
-              </a>
-            }
-          </nav>
-
-          <!-- User & Family pill -->
-          <div class="flex items-center gap-2">
-            @if (auth.family(); as fam) {
-              <button
-                type="button"
-                (click)="openAliasModal()"
-                title="Cambiar el alias navideño de tu familia"
-                class="flex cursor-pointer items-center gap-2 rounded-2xl border border-amber-200/20 bg-white/5 px-3 py-1.5 text-left transition hover:border-amber-300/45 hover:bg-white/10"
-              >
-                <span class="text-lg">{{ fam.avatarEmoji }}</span>
-                <div class="hidden sm:block">
-                  <div class="text-xs leading-tight font-bold text-amber-50">
-                    {{ auth.member()?.fullName }}
-                  </div>
-                  <div class="text-[11px] leading-tight text-amber-300/90">
-                    {{ fam.alias }} ✏️
-                  </div>
-                </div>
-              </button>
-            }
-
-            <a
-              routerLink="/bienvenida"
-              title="Volver a ver bienvenida"
-              class="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sm transition hover:bg-white/10"
-            >
-              ✨
-            </a>
-
-            <button
-              type="button"
-              (click)="auth.logout()"
-              title="Salir"
-              class="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-emerald-100/80 transition hover:border-red-400/40 hover:bg-red-500/15 hover:text-red-100"
-            >
-              Salir
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <!-- Main content -->
-      <main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        <router-outlet />
-      </main>
-
-      <!-- Mobile Bottom Navigation -->
-      <nav
-        class="fixed inset-x-0 bottom-0 z-30 border-t border-amber-200/15 bg-[#091b15]/95 px-2 py-1.5 backdrop-blur-xl md:hidden"
-        aria-label="Navegación móvil"
-      >
-        <div class="flex items-center justify-around overflow-x-auto">
-          @for (item of navItems; track item.path) {
-            <a
-              [routerLink]="item.path"
-              routerLinkActive="text-amber-300 bg-amber-400/15"
-              [routerLinkActiveOptions]="{ exact: item.path === '/' }"
-              class="flex min-w-[48px] flex-col items-center rounded-xl px-1.5 py-1 text-[10px] font-semibold text-emerald-100/75"
-            >
-              <span class="text-base">{{ item.icon }}</span>
-              <span>{{ item.shortLabel }}</span>
-            </a>
+            </li>
           }
           @if (auth.isAdmin()) {
-            <a
-              routerLink="/admin"
-              routerLinkActive="text-amber-300 bg-amber-400/15"
-              class="flex min-w-[48px] flex-col items-center rounded-xl px-1.5 py-1 text-[10px] font-semibold text-amber-200/85"
-            >
-              <span class="text-base">⚙️</span>
-              <span>Admin</span>
-            </a>
-          }
-        </div>
-      </nav>
-
-      <!-- Modal: Customize Family Alias (Random suggestions OR custom!) -->
-      @if (aliasModalOpen()) {
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-        >
-          <div class="festive-card animate-slide-in w-full max-w-lg rounded-3xl p-6">
-            <div class="mb-4 flex items-center justify-between">
-              <div>
-                <h3 class="font-display text-xl font-bold text-amber-50">
-                  Alias de {{ auth.family()?.name }}
-                </h3>
-                <p class="text-xs text-emerald-100/75">
-                  Elige una sugerencia aleatoria o escribe tu propio apodo navideño.
-                </p>
-              </div>
-              <button
-                type="button"
-                (click)="aliasModalOpen.set(false)"
-                class="cursor-pointer rounded-xl bg-white/10 px-3 py-1 text-sm text-white hover:bg-white/20"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div class="mb-4">
-              <div class="mb-2 flex items-center justify-between">
-                <span class="text-xs font-bold tracking-wider text-amber-200 uppercase">
-                  Sugerencias aleatorias
+            <li>
+              <a routerLink="/admin" class="row" (click)="menuOpen.set(false)">
+                <span class="grid h-11 w-11 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                  <app-icon name="settings" />
                 </span>
-                <button
-                  type="button"
-                  (click)="loadSuggestions()"
-                  class="cursor-pointer rounded-xl border border-amber-300/30 bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-400/25"
-                >
-                  🎲 Generar otras
-                </button>
-              </div>
-              <div class="grid gap-2 sm:grid-cols-2">
-                @for (s of suggestions(); track s.alias) {
-                  <button
-                    type="button"
-                    (click)="pickSuggestion(s)"
-                    class="flex cursor-pointer items-center gap-2 rounded-2xl border border-white/10 bg-black/25 px-3 py-2.5 text-left text-xs font-semibold text-amber-50 transition hover:border-amber-300/50 hover:bg-amber-400/15"
-                  >
-                    <span class="text-lg">{{ s.emoji }}</span>
-                    <span>{{ s.alias }}</span>
-                  </button>
-                }
-              </div>
-            </div>
+                <span class="flex-1">
+                  <span class="block font-bold">Organizador</span>
+                  <span class="meta block">Invitación, datos de la fiesta y familias</span>
+                </span>
+                <app-icon name="chevron" class="text-frost" />
+              </a>
+            </li>
+          }
+        </ul>
+      </app-sheet>
+    }
 
-            <div class="mb-5 space-y-3">
-              <div>
-                <label class="mb-1 block text-xs font-semibold text-emerald-200/80">
-                  O escribe tu propio alias
-                </label>
-                <input
-                  type="text"
-                  [ngModel]="customAlias()"
-                  (ngModelChange)="customAlias.set($event)"
-                  placeholder="Ej. Los Reyes del Ponche"
-                  class="w-full rounded-2xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
-                />
-              </div>
-              <div class="flex items-center gap-3">
-                <div class="w-24">
-                  <label class="mb-1 block text-xs font-semibold text-emerald-200/80">Emoji</label>
-                  <input
-                    type="text"
-                    [ngModel]="customEmoji()"
-                    (ngModelChange)="customEmoji.set($event)"
-                    class="w-full rounded-2xl border border-white/15 bg-black/30 px-3 py-2 text-center text-lg text-white focus:border-amber-400 focus:outline-none"
-                  />
-                </div>
-                <div class="flex-1">
-                  <label class="mb-1 block text-xs font-semibold text-emerald-200/80">
-                    Color del equipo
-                  </label>
-                  <div class="flex gap-2">
-                    @for (c of palette; track c) {
-                      <button
-                        type="button"
-                        (click)="customColor.set(c)"
-                        class="h-8 w-8 cursor-pointer rounded-full border-2 transition"
-                        [style.background]="c"
-                        [class]="customColor() === c ? 'scale-110 border-white' : 'border-transparent'"
-                      ></button>
-                    }
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex justify-end gap-2">
-              <button
-                type="button"
-                (click)="aliasModalOpen.set(false)"
-                class="cursor-pointer rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-emerald-100 hover:bg-white/10"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                (click)="saveAlias()"
-                [disabled]="savingAlias() || !customAlias().trim()"
-                class="cursor-pointer rounded-xl bg-gradient-to-r from-red-600 to-amber-500 px-5 py-2 text-xs font-bold text-white shadow hover:brightness-110 disabled:opacity-50"
-              >
-                {{ savingAlias() ? 'Guardando...' : 'Guardar alias' }}
-              </button>
-            </div>
+    @if (profileOpen()) {
+      <app-sheet title="Mi casa" (closed)="profileOpen.set(false)">
+        <div class="flex items-center gap-4">
+          <app-family-avatar [emblem]="emblem()" [color]="color()" size="lg" />
+          <div class="min-w-0">
+            <p class="font-display truncate text-xl font-bold">{{ alias() || 'Sin apodo' }}</p>
+            <p class="meta">{{ auth.family()?.name }}</p>
+            <p class="meta">Entraste como {{ myName() }}</p>
           </div>
         </div>
-      }
-    </div>
+
+        <form class="mt-6" (ngSubmit)="saveProfile()">
+          <label class="field-label" for="profile-alias">Apodo de la familia</label>
+          <div class="flex gap-2">
+            <input
+              id="profile-alias"
+              name="alias"
+              class="field"
+              maxlength="60"
+              [ngModel]="alias()"
+              (ngModelChange)="alias.set($event)"
+            />
+            <button
+              type="button"
+              class="icon-btn !h-[3.25rem] !w-[3.25rem] border border-glacier-200/25"
+              aria-label="Sugerir otro apodo"
+              (click)="suggestAlias()"
+            >
+              <app-icon name="refresh" />
+            </button>
+          </div>
+
+          <p class="field-label mt-5">Emblema</p>
+          <div class="grid grid-cols-4 gap-2">
+            @for (option of emblems; track option.key) {
+              <button
+                type="button"
+                class="chip !h-14 !px-0"
+                [attr.aria-pressed]="emblem() === option.key"
+                [attr.aria-label]="option.label"
+                (click)="emblem.set(option.key)"
+              >
+                <app-festive-icon [name]="option.key" sizeClass="h-6 w-6" />
+              </button>
+            }
+          </div>
+
+          <p class="field-label mt-5">Color</p>
+          <div class="flex flex-wrap gap-1">
+            @for (option of colors; track option) {
+              <button
+                type="button"
+                class="grid h-11 w-11 place-items-center rounded-full"
+                [attr.aria-pressed]="color() === option"
+                [attr.aria-label]="'Color ' + ($index + 1)"
+                (click)="color.set(option)"
+              >
+                <span
+                  class="h-8 w-8 rounded-full transition-shadow"
+                  [style.background]="option"
+                  [class]="color() === option ? 'shadow-[0_0_0_3px_#0a2250,0_0_0_5px_#f4f9ff]' : ''"
+                ></span>
+              </button>
+            }
+          </div>
+
+          <button type="submit" class="btn btn-primary mt-6 w-full" [disabled]="saving() || !alias().trim()">
+            {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </form>
+
+        <div class="rows mt-6 border-t border-glacier-200/15">
+          @if (inviteCode(); as code) {
+            <a class="row font-bold" [href]="shareUrl(code)" target="_blank" rel="noopener">
+              <app-icon name="chat" class="text-glacier-300" />
+              Invitar a alguien por WhatsApp
+            </a>
+          }
+          <a routerLink="/bienvenida" class="row font-bold" (click)="profileOpen.set(false)">
+            <app-icon name="play" class="text-glacier-300" />
+            Ver la bienvenida otra vez
+          </a>
+          <button type="button" class="row w-full font-bold text-berry-300" (click)="logout()">
+            <app-icon name="logout" />
+            Salir
+          </button>
+        </div>
+      </app-sheet>
+    }
   `,
 })
-export class ShellComponent {
+export class ShellComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
 
-  readonly navItems = [
-    { path: '/', icon: '🏠', label: 'Inicio', shortLabel: 'Inicio' },
-    { path: '/reunion', icon: '📅', label: 'Reunión', shortLabel: 'Reunión' },
-    { path: '/compras', icon: '🛒', label: 'Compras', shortLabel: 'Compras' },
-    { path: '/actividades', icon: '🪅', label: 'Actividades', shortLabel: 'Juegos' },
-    { path: '/gastos', icon: '💸', label: 'Gastos', shortLabel: 'Gastos' },
-    { path: '/intercambio', icon: '🎁', label: 'Intercambio', shortLabel: 'Regalos' },
-    { path: '/playlist', icon: '🎵', label: 'Playlist', shortLabel: 'Música' },
+  readonly mainLinks: NavLink[] = [
+    { path: '/', label: 'Inicio', icon: 'home' },
+    { path: '/compras', label: 'La lista', icon: 'list' },
+    { path: '/intercambio', label: 'Regalo', icon: 'gift' },
+    { path: '/fotos', label: 'Fotos', icon: 'camera' },
   ];
 
-  readonly palette = ['#c81e32', '#166534', '#b45309', '#0f766e', '#9f1239', '#1d4ed8', '#7e22ce'];
+  readonly moreLinks: NavLink[] = [
+    { path: '/reunion', label: 'La noche del 24', icon: 'calendar', detail: 'Horarios, lugar y quién va' },
+    { path: '/actividades', label: 'Juegos', icon: 'dice', detail: 'Qué vamos a jugar y qué hace falta' },
+    { path: '/gastos', label: 'Gastos', icon: 'wallet', detail: 'Quién puso qué y cómo quedar a mano' },
+    { path: '/playlist', label: 'Música', icon: 'music', detail: 'Las canciones de la familia' },
+  ];
 
-  readonly aliasModalOpen = signal(false);
-  readonly suggestions = signal<AliasSuggestion[]>([]);
-  readonly customAlias = signal('');
-  readonly customEmoji = signal('🎄');
-  readonly customColor = signal('#c81e32');
-  readonly savingAlias = signal(false);
+  readonly emblems = FAMILY_EMBLEMS;
+  readonly colors = FAMILY_COLORS;
+  readonly shareUrl = whatsappInviteUrl;
 
-  async openAliasModal(): Promise<void> {
-    const fam = this.auth.family();
-    if (!fam) return;
-    this.customAlias.set(fam.alias);
-    this.customEmoji.set(fam.avatarEmoji);
-    this.customColor.set(fam.accentColor);
-    this.aliasModalOpen.set(true);
-    await this.loadSuggestions();
+  readonly menuOpen = signal(false);
+  readonly profileOpen = signal(false);
+  readonly saving = signal(false);
+  readonly inviteCode = signal('');
+  readonly alias = signal('');
+  readonly emblem = signal('snowflake');
+  readonly color = signal(FAMILY_COLORS[0]);
+
+  myName(): string {
+    return cleanName(this.auth.member()?.fullName);
   }
 
-  async loadSuggestions(): Promise<void> {
+  async ngOnInit(): Promise<void> {
+    // Guarda el código en este dispositivo para poder volver a entrar y para invitar.
     try {
-      const res = await this.api.getAliasSuggestions(6);
-      this.suggestions.set(res.suggestions);
+      const event = await this.api.getEvent();
+      if (event.inviteCode) {
+        saveInviteCode(event.inviteCode);
+        this.inviteCode.set(event.inviteCode);
+      }
     } catch {
-      // ignore
+      // Cada pantalla muestra su propio error de conexión.
     }
   }
 
-  pickSuggestion(s: AliasSuggestion): void {
-    this.customAlias.set(s.alias);
-    this.customEmoji.set(s.emoji);
-    this.customColor.set(s.accentColor);
+  openProfile(): void {
+    const family = this.auth.family();
+    this.alias.set(family?.alias ?? '');
+    this.emblem.set(family?.avatarEmoji ?? 'snowflake');
+    this.color.set(family?.accentColor ?? FAMILY_COLORS[0]);
+    this.profileOpen.set(true);
   }
 
-  async saveAlias(): Promise<void> {
-    const fam = this.auth.family();
-    if (!fam || !this.customAlias().trim()) return;
-    this.savingAlias.set(true);
-    try {
-      await this.api.updateFamily(fam.id, {
-        alias: this.customAlias().trim(),
-        avatarEmoji: this.customEmoji().trim() || '🎄',
-        accentColor: this.customColor(),
-      });
-      this.auth.updateFamilyAliasLocally(
-        this.customAlias().trim(),
-        this.customEmoji().trim() || '🎄',
-        this.customColor(),
-      );
-      this.aliasModalOpen.set(false);
-    } finally {
-      this.savingAlias.set(false);
+  async suggestAlias(): Promise<void> {
+    await this.feedback.run(async () => {
+      const { suggestions } = await this.api.getAliasSuggestions(3);
+      const next = suggestions.find((s) => s.alias !== this.alias()) ?? suggestions[0];
+      if (!next) return;
+      this.alias.set(next.alias);
+      this.emblem.set(next.emblem ?? next.emoji);
+    });
+  }
+
+  async saveProfile(): Promise<void> {
+    const family = this.auth.family();
+    if (!family || !this.alias().trim()) return;
+
+    this.saving.set(true);
+    const changes = {
+      alias: this.alias().trim(),
+      avatarEmoji: this.emblem(),
+      accentColor: this.color(),
+    };
+    const saved = await this.feedback.run(
+      () => this.api.updateFamily(family.id, changes),
+      'Listo, así se verá tu casa',
+    );
+    this.saving.set(false);
+
+    if (saved) {
+      this.auth.updateFamilyLocally(changes);
+      this.profileOpen.set(false);
     }
+  }
+
+  logout(): void {
+    this.profileOpen.set(false);
+    this.auth.logout();
   }
 }

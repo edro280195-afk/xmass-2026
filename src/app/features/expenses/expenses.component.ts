@@ -1,306 +1,237 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { ExpensesResponse } from '../../core/models';
+import { FeedbackService } from '../../core/feedback.service';
+import { errorMessage, firstName, formatMoney } from '../../core/format';
+import { ExpenseItem, ExpensesResponse, Settlement } from '../../core/models';
+import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
+import { IconComponent } from '../../shared/icon.component';
+import { SheetComponent } from '../../shared/sheet.component';
 
 @Component({
   selector: 'app-expenses',
-  standalone: true,
-  imports: [FormsModule, CurrencyPipe, DatePipe],
+  imports: [DatePipe, FormsModule, FamilyAvatarComponent, IconComponent, SheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-6">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span class="text-xs font-bold tracking-wider text-teal-300 uppercase">Fase 4</span>
-          <h1 class="font-display text-3xl font-bold text-amber-50">
-            💸 Control de Gastos Compartidos
-          </h1>
-          <p class="mt-1 text-xs text-emerald-100/75">
-            Todo lo que se gaste se registra aquí y se divide automáticamente en partes iguales entre todos los adultos.
+    <div class="page">
+      <h1 class="title rise">Gastos</h1>
+
+      @if (loadError()) {
+        <p class="lede mt-3">{{ loadError() }}</p>
+        <button type="button" class="btn btn-primary mt-4 w-full" (click)="load()">Intentar de nuevo</button>
+      } @else if (!data()) {
+        <div class="mt-5 space-y-3" aria-label="Cargando">
+          <div class="skeleton h-16"></div>
+          <div class="skeleton h-14"></div>
+          <div class="skeleton h-40"></div>
+        </div>
+      } @else if (data(); as d) {
+        @if (d.expenses.length === 0) {
+          <p class="lede rise mt-3" style="--i: 1">
+            Todavía no hay gastos. Cuando compren algo, anótenlo aquí y las cuentas se hacen solas.
           </p>
-        </div>
+        } @else {
+          <p class="rise mt-4 text-xl leading-relaxed" style="--i: 1">
+            Entre todos llevamos
+            <strong class="font-display text-3xl whitespace-nowrap">{{ money(d.summary.totalSpent) }}</strong>.
+            A cada adulto le tocan
+            <strong class="whitespace-nowrap">{{ money(d.summary.sharePerAdult) }}</strong>.
+          </p>
+          <p class="meta mt-1">{{ shareExplanation() }}</p>
+        }
 
-        <button
-          type="button"
-          (click)="showForm.set(!showForm())"
-          class="cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 text-xs font-extrabold text-emerald-950 shadow-lg"
-        >
-          {{ showForm() ? 'Cerrar' : '+ Registrar gasto' }}
+        <button type="button" class="btn btn-primary rise mt-5 w-full" style="--i: 2" (click)="openForm()">
+          <app-icon name="plus" />
+          Anotar un gasto
         </button>
-      </div>
 
-      <!-- KPI Summary -->
-      @if (data(); as d) {
-        <div class="grid gap-4 sm:grid-cols-3">
-          <div class="festive-card-warm rounded-3xl p-5">
-            <div class="text-xs font-semibold text-amber-200/80 uppercase">Total Gastado</div>
-            <div class="font-display mt-1 text-3xl font-extrabold text-amber-50">
-              {{ d.summary.totalSpent | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-            </div>
-            <div class="mt-1 text-xs text-amber-100/75">
-              {{ d.expenses.length }} {{ d.expenses.length === 1 ? 'gasto' : 'gastos' }} registrados
-            </div>
-          </div>
-
-          <div class="festive-card rounded-3xl p-5">
-            <div class="text-xs font-semibold text-emerald-200/80 uppercase">Adultos en la cuenta</div>
-            <div class="font-display mt-1 text-3xl font-extrabold text-emerald-300">
-              {{
-                d.summary.usingConfirmedOnly
-                  ? d.summary.confirmedAdultsCount
-                  : d.summary.totalAdultsCount
-              }}
-            </div>
-            <div class="mt-1 text-xs text-emerald-100/75">
-              {{
-                d.summary.usingConfirmedOnly
-                  ? 'Adultos confirmados (RSVP)'
-                  : 'Total de adultos registrados'
-              }}
-            </div>
-          </div>
-
-          <div class="festive-card rounded-3xl p-5">
-            <div class="text-xs font-semibold text-teal-200/80 uppercase">Cuota por Adulto</div>
-            <div class="font-display mt-1 text-3xl font-extrabold text-amber-300">
-              {{ d.summary.sharePerAdult | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-            </div>
-            <div class="mt-1 text-xs text-emerald-100/75">
-              División exacta entre adultos
-            </div>
-          </div>
-        </div>
-      }
-
-      <!-- Add Expense Form -->
-      @if (showForm()) {
-        <form
-          (ngSubmit)="addExpense()"
-          class="festive-card animate-slide-in space-y-4 rounded-3xl p-6"
-        >
-          <h2 class="font-display text-lg font-bold text-amber-50">Registrar nuevo gasto</h2>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <input
-              type="text"
-              name="desc"
-              [ngModel]="description()"
-              (ngModelChange)="description.set($event)"
-              placeholder="Ej. Pavo, Hielo, Piñata y dulces..."
-              class="rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white sm:col-span-2"
-            />
-            <input
-              type="number"
-              step="0.01"
-              min="1"
-              name="amount"
-              [ngModel]="amount()"
-              (ngModelChange)="amount.set($event)"
-              placeholder="Monto (MXN)"
-              class="rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm font-bold text-white"
-            />
-          </div>
-          <input
-            type="text"
-            name="notes"
-            [ngModel]="notes()"
-            (ngModelChange)="notes.set($event)"
-            placeholder="Nota opcional (tienda, detalle del ticket...)"
-            class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-          />
-          <div class="flex items-center justify-between">
-            <span class="text-xs text-emerald-100/75">
-              Se registrará a nombre de <strong>{{ auth.member()?.fullName }}</strong> ({{
-                auth.family()?.name
-              }})
-            </span>
-            <button
-              type="submit"
-              [disabled]="saving() || !description().trim() || !amount()"
-              class="cursor-pointer rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-emerald-950 disabled:opacity-45"
-            >
-              {{ saving() ? 'Guardando...' : 'Guardar gasto' }}
-            </button>
-          </div>
-        </form>
-      }
-
-      @if (data(); as d) {
-        <!-- Balance by Family & Settlements -->
-        <div class="grid gap-6 lg:grid-cols-2">
-          <section class="festive-card rounded-3xl p-6">
-            <h2 class="font-display mb-4 text-xl font-bold text-amber-50">
-              ⚖️ Balance por Familia
-            </h2>
-            <div class="space-y-3">
-              @for (b of d.summary.familyBalances; track b.familyId) {
-                <div class="rounded-2xl border border-white/10 bg-black/25 p-4">
-                  <div class="flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-bold text-amber-50">
-                        {{ b.avatarEmoji }} {{ b.familyName }}
-                      </div>
-                      <div class="text-xs text-amber-300/85">
-                        {{ b.alias }} · {{ b.adultsCount }}
-                        {{ b.adultsCount === 1 ? 'adulto' : 'adultos' }}
-                      </div>
-                    </div>
-                    <div class="text-right">
-                      <span
-                        class="rounded-full px-3 py-1 text-xs font-extrabold"
-                        [class]="
-                          b.balance > 0.5
-                            ? 'bg-emerald-500/25 text-emerald-200'
-                            : b.balance < -0.5
-                              ? 'bg-amber-500/25 text-amber-200'
-                              : 'bg-white/10 text-white/80'
-                        "
-                      >
-                        @if (b.balance > 0.5) {
-                          +{{ b.balance | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }} a favor
-                        } @else if (b.balance < -0.5) {
-                          Falta {{ -b.balance | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-                        } @else {
-                          ✅ A mano
-                        }
-                      </span>
-                    </div>
-                  </div>
-                  <div class="mt-2.5 flex justify-between text-xs text-emerald-100/70">
-                    <span>Pagó: {{ b.totalPaid | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}</span>
-                    <span>
-                      Le toca: {{ b.expectedShare | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-                    </span>
-                  </div>
-                </div>
+        @if (d.expenses.length > 0) {
+          <section class="section" aria-labelledby="even-title">
+            <h2 id="even-title" class="heading">Para quedar a mano</h2>
+            <ul class="rows mt-2">
+              @for (settlement of settlements(); track settlement.fromFamilyId + settlement.toFamilyId) {
+                <li class="row" [class.font-bold]="involvesMe(settlement)">
+                  <app-family-avatar
+                    [emblem]="family(settlement.fromFamilyId)?.avatarEmoji ?? 'snowflake'"
+                    [color]="family(settlement.fromFamilyId)?.accentColor ?? '#0284c7'"
+                    size="sm"
+                  />
+                  <p class="min-w-0 flex-1 leading-snug">{{ settlementText(settlement) }}</p>
+                  <p class="font-display shrink-0 text-lg font-bold">{{ money(settlement.amount) }}</p>
+                </li>
+              } @empty {
+                <li class="lede py-3">Nadie le debe a nadie. Así da gusto.</li>
               }
-            </div>
+            </ul>
           </section>
 
-          <!-- Suggested Settlements -->
-          <section class="festive-card rounded-3xl p-6">
-            <h2 class="font-display mb-4 text-xl font-bold text-amber-50">
-              🤝 ¿Cómo quedamos a mano?
-            </h2>
-            @if (d.summary.settlements.length > 0) {
-              <div class="space-y-3">
-                @for (s of d.summary.settlements; track $index) {
-                  <div
-                    class="flex items-center justify-between gap-3 rounded-2xl border border-amber-300/25 bg-amber-400/10 p-4"
-                  >
-                    <div class="text-sm text-amber-50">
-                      <strong>{{ s.fromFamilyName }}</strong>
-                      <span class="mx-1.5 text-amber-300">→</span>
-                      <strong>{{ s.toFamilyName }}</strong>
-                      <div class="text-[11px] text-amber-200/75">
-                        {{ s.fromFamilyAlias }} transfiere a {{ s.toFamilyAlias }}
-                      </div>
-                    </div>
-                    <div class="font-display text-lg font-extrabold text-amber-200">
-                      {{ s.amount | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-                    </div>
-                  </div>
-                }
-              </div>
-            } @else {
-              <div class="rounded-2xl border border-white/10 bg-black/20 p-6 text-center text-sm text-emerald-100/75">
-                ✨ ¡Todos están a mano por ahora! Conforme registren gastos, aquí verán el resumen exacto.
-              </div>
-            }
-          </section>
-        </div>
-
-        <!-- Expense History -->
-        <section class="festive-card rounded-3xl p-6">
-          <h2 class="font-display mb-4 text-xl font-bold text-amber-50">
-            🧾 Historial de Gastos
-          </h2>
-          <div class="space-y-2.5">
-            @for (exp of d.expenses; track exp.id) {
-              <div
-                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 px-4 py-3.5"
-              >
-                <div>
-                  <div class="font-bold text-amber-50">{{ exp.description }}</div>
-                  <div class="text-xs text-emerald-100/70">
-                    {{ exp.paidByFamilyEmoji || '🎄' }} Pagó
-                    <strong>{{ exp.paidByMemberName || exp.paidByFamilyName }}</strong>
-                    @if (exp.paidByFamilyAlias) {
-                      ({{ exp.paidByFamilyAlias }})
+          <section class="section" aria-labelledby="history-title">
+            <h2 id="history-title" class="heading">En qué se fue</h2>
+            <ul class="rows mt-2">
+              @for (expense of d.expenses; track expense.id) {
+                <li class="row">
+                  <div class="min-w-0 flex-1">
+                    <p class="leading-snug font-bold break-words">{{ expense.description }}</p>
+                    <p class="meta">Pagó {{ payer(expense) }}, {{ expense.createdAt | date: "d 'de' MMM" }}</p>
+                    @if (expense.notes) {
+                      <p class="meta">{{ expense.notes }}</p>
                     }
-                    · {{ exp.createdAt | date: 'd MMM, h:mm a' }}
                   </div>
-                  @if (exp.notes) {
-                    <div class="mt-0.5 text-xs text-amber-200/70">{{ exp.notes }}</div>
-                  }
-                </div>
-
-                <div class="flex items-center gap-3">
-                  <span class="font-display text-lg font-extrabold text-amber-200">
-                    {{ exp.amount | currency: 'MXN' : 'symbol-narrow' : '1.2-2' }}
-                  </span>
-                  @if (auth.isAdmin() || exp.paidByFamilyId === auth.family()?.id) {
-                    <button
-                      type="button"
-                      (click)="deleteExpense(exp.id)"
-                      class="cursor-pointer text-xs text-red-300/70 hover:text-red-200"
-                      title="Eliminar gasto"
-                    >
-                      🗑️
+                  <p class="shrink-0 font-bold">{{ money(expense.amount) }}</p>
+                  @if (canDelete(expense)) {
+                    <button type="button" class="icon-btn -mr-3" [attr.aria-label]="'Borrar ' + expense.description" (click)="remove(expense)">
+                      <app-icon name="trash" />
                     </button>
                   }
-                </div>
-              </div>
-            } @empty {
-              <p class="py-6 text-center text-sm text-emerald-100/60">
-                Todavía no hay gastos registrados. ¡Empieza agregando el primero arriba!
-              </p>
-            }
-          </div>
-        </section>
+                </li>
+              }
+            </ul>
+          </section>
+        }
       }
     </div>
+
+    @if (formOpen()) {
+      <app-sheet title="Anotar un gasto" (closed)="formOpen.set(false)">
+        <form (ngSubmit)="save()">
+          <label class="field-label" for="expense-description">¿Qué compraste?</label>
+          <input id="expense-description" name="description" class="field" maxlength="100" placeholder="Carne para la cena" [ngModel]="description()" (ngModelChange)="description.set($event)" />
+
+          <label class="field-label mt-4" for="expense-amount">¿Cuánto fue?</label>
+          <div class="relative">
+            <span class="font-display pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-2xl text-mist">$</span>
+            <input
+              id="expense-amount"
+              name="amount"
+              type="number"
+              inputmode="decimal"
+              min="1"
+              step="0.01"
+              class="field font-display !pl-10 !text-2xl font-bold"
+              [ngModel]="amount()"
+              (ngModelChange)="amount.set($event)"
+            />
+          </div>
+
+          <label class="field-label mt-4" for="expense-notes">Nota (opcional)</label>
+          <input id="expense-notes" name="notes" class="field" maxlength="140" [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
+
+          <p class="meta mt-4">Queda anotado a nombre de {{ auth.family()?.alias }}.</p>
+          <button type="submit" class="btn btn-primary mt-3 w-full" [disabled]="saving() || !valid()">
+            Guardar
+          </button>
+        </form>
+      </app-sheet>
+    }
   `,
 })
 export class ExpensesComponent implements OnInit {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
 
+  readonly money = formatMoney;
   readonly data = signal<ExpensesResponse | null>(null);
-  readonly showForm = signal(false);
+  readonly loadError = signal('');
+  readonly saving = signal(false);
+  readonly formOpen = signal(false);
   readonly description = signal('');
   readonly amount = signal<number | null>(null);
   readonly notes = signal('');
-  readonly saving = signal(false);
+
+  /** Primero lo que tiene que ver con mi casa. */
+  readonly settlements = computed(() => {
+    const list = this.data()?.summary.settlements ?? [];
+    return [...list].sort((a, b) => Number(this.involvesMe(b)) - Number(this.involvesMe(a)));
+  });
+
+  readonly shareExplanation = computed(() => {
+    const summary = this.data()?.summary;
+    if (!summary) return '';
+    return summary.usingConfirmedOnly
+      ? `Se divide entre los adultos que ya confirmaron (${summary.confirmedAdultsCount}).`
+      : `Mientras nadie confirma, se divide entre todos los adultos (${summary.totalAdultsCount}).`;
+  });
 
   async ngOnInit(): Promise<void> {
-    this.data.set(await this.api.getExpenses());
+    await this.load();
   }
 
-  async addExpense(): Promise<void> {
-    const amt = Number(this.amount());
-    if (!this.description().trim() || !amt || amt <= 0) return;
-    this.saving.set(true);
+  async load(): Promise<void> {
+    this.loadError.set('');
     try {
-      await this.api.createExpense({
-        description: this.description().trim(),
-        amount: amt,
-        notes: this.notes().trim(),
-      });
-      this.description.set('');
-      this.amount.set(null);
-      this.notes.set('');
-      this.showForm.set(false);
       this.data.set(await this.api.getExpenses());
-    } finally {
-      this.saving.set(false);
+    } catch (error) {
+      this.loadError.set(errorMessage(error, 'No se pudieron cargar los gastos.'));
     }
   }
 
-  async deleteExpense(id: string): Promise<void> {
-    await this.api.deleteExpense(id);
-    this.data.set(await this.api.getExpenses());
+  family(id: string) {
+    return this.data()?.summary.familyBalances.find((f) => f.familyId === id);
+  }
+
+  involvesMe(settlement: Settlement): boolean {
+    const mine = this.auth.family()?.id;
+    return settlement.fromFamilyId === mine || settlement.toFamilyId === mine;
+  }
+
+  settlementText(settlement: Settlement): string {
+    const mine = this.auth.family()?.id;
+    if (settlement.fromFamilyId === mine) return `Tu casa le da a ${settlement.toFamilyAlias}`;
+    // "De X para Y" suena bien sin importar si el apodo es singular o plural.
+    if (settlement.toFamilyId === mine) return `De ${settlement.fromFamilyAlias} para tu casa`;
+    return `De ${settlement.fromFamilyAlias} para ${settlement.toFamilyAlias}`;
+  }
+
+  payer(expense: ExpenseItem): string {
+    return expense.paidByMemberName
+      ? firstName(expense.paidByMemberName)
+      : (expense.paidByFamilyAlias ?? 'alguien');
+  }
+
+  canDelete(expense: ExpenseItem): boolean {
+    return this.auth.isAdmin() || expense.paidByFamilyId === this.auth.family()?.id;
+  }
+
+  valid(): boolean {
+    return Boolean(this.description().trim()) && Number(this.amount()) > 0;
+  }
+
+  openForm(): void {
+    this.description.set('');
+    this.amount.set(null);
+    this.notes.set('');
+    this.formOpen.set(true);
+  }
+
+  async save(): Promise<void> {
+    if (!this.valid()) return;
+    this.saving.set(true);
+    const done = await this.feedback.run(async () => {
+      await this.api.createExpense({
+        description: this.description().trim(),
+        amount: Number(this.amount()),
+        notes: this.notes().trim(),
+      });
+      this.data.set(await this.api.getExpenses());
+    }, 'Gasto anotado');
+    this.saving.set(false);
+    if (done) this.formOpen.set(false);
+  }
+
+  async remove(expense: ExpenseItem): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: 'Borrar gasto',
+      message: `"${expense.description}" por ${formatMoney(expense.amount)} saldrá de las cuentas.`,
+      confirmLabel: 'Sí, borrarlo',
+    });
+    if (!accepted) return;
+
+    await this.feedback.run(async () => {
+      await this.api.deleteExpense(expense.id);
+      this.data.set(await this.api.getExpenses());
+    }, 'Gasto borrado');
   }
 }

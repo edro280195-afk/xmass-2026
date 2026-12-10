@@ -3,21 +3,15 @@ import { App } from './app';
 
 describe('App', () => {
   beforeEach(async () => {
+    // jsdom no dibuja en canvas; la nieve no es parte de lo que se prueba aquí.
+    HTMLCanvasElement.prototype.getContext = () => null;
     await TestBed.configureTestingModule({
       imports: [App],
     }).compileComponents();
   });
 
-  it('should create the app', () => {
+  it('arranca la aplicación', () => {
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
-  });
-
-  it('should render title', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, xmass-2026');
+    expect(fixture.componentInstance).toBeTruthy();
   });
 });

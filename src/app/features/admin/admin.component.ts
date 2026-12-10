@@ -1,551 +1,546 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { AliasSuggestion, EventConfig, FamilyGroup, ItineraryItem } from '../../core/models';
+import { AuthService } from '../../core/auth.service';
+import { FeedbackService } from '../../core/feedback.service';
+import { cleanName, errorMessage, firstName, joinNames } from '../../core/format';
+import { inviteLink, saveInviteCode, whatsappInviteUrl } from '../../core/invite';
+import { EventConfig, FamilyGroup, ItineraryItem, Member, PinMode } from '../../core/models';
+import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
+import { IconComponent } from '../../shared/icon.component';
+import { SheetComponent } from '../../shared/sheet.component';
+
+type Tab = 'invitar' | 'fiesta' | 'familias';
+
+interface EventForm {
+  dateTime: string;
+  locationName: string;
+  locationAddress: string;
+  mapsUrl: string;
+  wazeUrl: string;
+  giftBudget: number;
+  pinMode: PinMode;
+  sharedPin: string;
+  itinerary: ItineraryItem[];
+}
+
+/** "2026-12-25T02:00:00Z" -> "2026-12-24T20:00" en la hora de este celular. */
+function toLocalInput(iso: string): string {
+  const date = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}` +
+    `T${two(date.getHours())}:${two(date.getMinutes())}`
+  );
+}
+
+/** Los enlaces de ejemplo de la base nueva se muestran como vacíos. */
+function realLink(url: string): string {
+  return /^https:\/\/(maps\.google\.com|waze\.com)\/?$/.test(url) ? '' : url;
+}
 
 @Component({
   selector: 'app-admin',
-  standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, FamilyAvatarComponent, IconComponent, SheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-8">
-      <div>
-        <span class="text-xs font-bold tracking-wider text-amber-300 uppercase">Organizador</span>
-        <h1 class="font-display text-3xl font-bold text-amber-50">⚙️ Panel de Administración</h1>
-        <p class="mt-1 text-xs text-emerald-100/75">
-          Administra familias, integrantes, consulta los PINs para compartirlos si alguien los olvida y edita los datos de Navidad 2026.
-        </p>
+    <div class="page">
+      <h1 class="title rise">Organizar</h1>
+
+      <div class="segmented rise mt-5" style="--i: 1" role="group" aria-label="Qué quieres organizar">
+        <button type="button" [attr.aria-pressed]="tab() === 'invitar'" (click)="tab.set('invitar')">Invitar</button>
+        <button type="button" [attr.aria-pressed]="tab() === 'fiesta'" (click)="tab.set('fiesta')">La fiesta</button>
+        <button type="button" [attr.aria-pressed]="tab() === 'familias'" (click)="tab.set('familias')">Familias</button>
       </div>
 
-      @if (feedback()) {
-        <div class="rounded-2xl border border-emerald-400/40 bg-emerald-500/20 px-4 py-3 text-sm font-semibold text-emerald-100">
-          {{ feedback() }}
+      @if (loadError()) {
+        <p class="lede mt-6">{{ loadError() }}</p>
+        <button type="button" class="btn btn-primary mt-4 w-full" (click)="load()">Intentar de nuevo</button>
+      } @else if (!event()) {
+        <div class="mt-6 space-y-3" aria-label="Cargando">
+          <div class="skeleton h-40"></div>
+          <div class="skeleton h-14"></div>
         </div>
-      }
+      } @else {
+        @switch (tab()) {
+          @case ('invitar') {
+            <section class="animate-fade-in mt-8">
+              <p class="lede">
+                Quien tenga este enlace puede entrar y registrar a su casa. Mándalo solo a la familia.
+              </p>
 
-      <!-- SECTION 1: Families & PINs -->
-      <section class="festive-card space-y-5 rounded-3xl p-6">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-display text-2xl font-bold text-amber-50">
-              👨‍👩‍👧‍👦 Equipos Familiares y PINs
-            </h2>
-            <p class="text-xs text-emerald-100/75">
-              Los PINs aparecen visibles aquí solo para ti, por si alguien lo olvida y necesitas compartírselo de vuelta.
-            </p>
-          </div>
-          <button
-            type="button"
-            (click)="toggleCreateFamily()"
-            class="cursor-pointer rounded-2xl bg-gradient-to-r from-red-600 to-amber-500 px-5 py-2.5 text-xs font-extrabold text-white"
-          >
-            {{ showCreateFamily() ? 'Cerrar' : '+ Nueva Familia' }}
-          </button>
-        </div>
-
-        <!-- Create Family Form with Alias Generator -->
-        @if (showCreateFamily()) {
-          <form
-            (ngSubmit)="createFamily()"
-            class="animate-slide-in space-y-4 rounded-2xl border border-amber-300/30 bg-black/30 p-5"
-          >
-            <h3 class="font-bold text-amber-100">Crear nuevo equipo familiar</h3>
-            <div class="grid gap-3 sm:grid-cols-3">
-              <input
-                type="text"
-                name="famName"
-                [ngModel]="newFamName()"
-                (ngModelChange)="newFamName.set($event)"
-                placeholder="Ej. Familia Rodríguez López"
-                class="rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-white"
-              />
-              <input
-                type="text"
-                name="famAlias"
-                [ngModel]="newFamAlias()"
-                (ngModelChange)="newFamAlias.set($event)"
-                placeholder="Alias (elige abajo o escribe)"
-                class="rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-white"
-              />
-              <input
-                type="text"
-                name="famPin"
-                maxlength="4"
-                [ngModel]="newFamPin()"
-                (ngModelChange)="newFamPin.set($event)"
-                placeholder="PIN 4 dígitos (vacío = ellos lo eligen)"
-                class="rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-
-            <!-- Alias Generator Suggestions -->
-            <div>
-              <div class="mb-2 flex items-center justify-between">
-                <span class="text-xs font-semibold text-amber-200">
-                  🎲 Sugerencias de alias navideños:
-                </span>
-                <button
-                  type="button"
-                  (click)="loadAliasSuggestions()"
-                  class="cursor-pointer rounded-lg bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-100"
-                >
-                  Generar otros
-                </button>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                @for (s of aliasSuggestions(); track s.alias) {
-                  <button
-                    type="button"
-                    (click)="pickAlias(s)"
-                    class="cursor-pointer rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-amber-50 hover:border-amber-300 hover:bg-amber-400/20"
-                  >
-                    {{ s.emoji }} {{ s.alias }}
-                  </button>
-                }
-              </div>
-            </div>
-
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-emerald-200">
-                Integrantes iniciales (separados por coma; pon "(niño)" al final si es menor)
-              </label>
-              <input
-                type="text"
-                name="famMembers"
-                [ngModel]="newFamMembersCsv()"
-                (ngModelChange)="newFamMembersCsv.set($event)"
-                placeholder="Ej. Carlos López, Ana Ruiz, Mateo López (niño)"
-                class="w-full rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-
-            <div class="flex justify-end">
-              <button
-                type="submit"
-                [disabled]="!newFamName().trim()"
-                class="cursor-pointer rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-emerald-950 disabled:opacity-45"
-              >
-                Guardar familia
-              </button>
-            </div>
-          </form>
-        }
-
-        <!-- Existing Families -->
-        <div class="grid gap-4 lg:grid-cols-2">
-          @for (fam of families(); track fam.id) {
-            <div class="rounded-2xl border border-white/10 bg-black/25 p-5">
-              <div class="mb-3 flex items-start justify-between gap-2">
-                <div>
-                  <div class="font-display text-lg font-bold text-amber-50">
-                    {{ fam.avatarEmoji }} {{ fam.name }}
-                  </div>
-                  <div class="text-xs font-semibold text-amber-300">alias "{{ fam.alias }}"</div>
+              @if (inviteCode(); as code) {
+                <div class="panel mt-5 px-5 py-6 text-center">
+                  <p class="meta">Código de la familia</p>
+                  <p class="font-display mt-1 text-4xl font-bold tracking-[0.2em]">{{ code }}</p>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span
-                    class="rounded-xl border border-amber-300/35 bg-amber-400/15 px-3 py-1 text-xs font-extrabold text-amber-100"
-                  >
-                    🔐 PIN: {{ fam.pin || 'Sin configurar' }}
-                  </span>
-                  @if (fam.pin) {
-                    <button
-                      type="button"
-                      (click)="copyPin(fam.pin!, fam.name)"
-                      class="cursor-pointer rounded-lg bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20"
-                      title="Copiar PIN"
-                    >
-                      📋
-                    </button>
-                  }
-                  <button
-                    type="button"
-                    (click)="deleteFamily(fam.id)"
-                    class="cursor-pointer text-xs text-red-300/70 hover:text-red-200"
-                    title="Eliminar familia"
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </div>
-
-              <!-- Members -->
-              <div class="mb-3 space-y-1.5">
-                @for (m of fam.members; track m.id) {
-                  <div
-                    class="flex items-center justify-between rounded-xl bg-white/5 px-3 py-1.5 text-xs"
-                  >
-                    <span class="font-semibold text-amber-50">
-                      {{ m.fullName }}
-                      @if (m.isAdmin) {
-                        <span class="ml-1 text-amber-300">👑</span>
-                      }
-                    </span>
-                    <div class="flex items-center gap-2">
-                      <button
-                        type="button"
-                        (click)="toggleAdult(m.id, !m.isAdult)"
-                        class="cursor-pointer rounded-lg bg-white/10 px-2 py-0.5 text-[11px] text-emerald-100 hover:bg-white/20"
-                      >
-                        {{ m.isAdult ? '🧑 Adulto' : '🧒 Niño' }}
-                      </button>
-                      <button
-                        type="button"
-                        (click)="deleteMember(m.id)"
-                        class="cursor-pointer text-red-300/70 hover:text-red-200"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                }
-              </div>
-
-              <!-- Add member inline -->
-              <div class="flex gap-2">
-                <input
-                  type="text"
-                  [ngModel]="memberNameInputs()[fam.id] || ''"
-                  (ngModelChange)="setMemberInput(fam.id, $event)"
-                  placeholder="Nuevo integrante..."
-                  class="flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-1.5 text-xs text-white"
-                />
-                <button
-                  type="button"
-                  (click)="addMember(fam.id, true)"
-                  class="cursor-pointer rounded-xl bg-emerald-500/25 px-2.5 py-1.5 text-xs font-bold text-emerald-100"
-                >
-                  + Adulto
+                <a class="btn btn-primary mt-5 w-full" [href]="shareUrl(code)" target="_blank" rel="noopener">
+                  <app-icon name="chat" />
+                  Mandar por WhatsApp
+                </a>
+                <button type="button" class="btn btn-secondary mt-2.5 w-full" (click)="copy(linkFor(code), 'Enlace copiado')">
+                  <app-icon name="copy" />
+                  Copiar enlace
                 </button>
-                <button
-                  type="button"
-                  (click)="addMember(fam.id, false)"
-                  class="cursor-pointer rounded-xl bg-amber-400/20 px-2.5 py-1.5 text-xs font-bold text-amber-100"
-                >
-                  + Niño
+                <button type="button" class="link mt-3" [disabled]="saving()" (click)="newCode()">
+                  Cambiar el código
                 </button>
-              </div>
-            </div>
-          }
-        </div>
-      </section>
-
-      <!-- SECTION 2: Event Settings -->
-      @if (event(); as ev) {
-        <form (ngSubmit)="saveEvent()" class="festive-card space-y-5 rounded-3xl p-6">
-          <h2 class="font-display text-2xl font-bold text-amber-50">
-            🎄 Configuración de Navidad 2026
-          </h2>
-
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Nombre del evento</label>
-              <input
-                type="text"
-                name="evTitle"
-                [(ngModel)]="ev.title"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Subtítulo</label>
-              <input
-                type="text"
-                name="evSubtitle"
-                [(ngModel)]="ev.subtitle"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Lugar</label>
-              <input
-                type="text"
-                name="evLoc"
-                [(ngModel)]="ev.locationName"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Dirección</label>
-              <input
-                type="text"
-                name="evAddr"
-                [(ngModel)]="ev.locationAddress"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Link Google Maps</label>
-              <input
-                type="text"
-                name="evMaps"
-                [(ngModel)]="ev.mapsUrl"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Link Waze</label>
-              <input
-                type="text"
-                name="evWaze"
-                [(ngModel)]="ev.wazeUrl"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">
-                Presupuesto Amigo Secreto (MXN)
-              </label>
-              <input
-                type="number"
-                name="evBudget"
-                [(ngModel)]="ev.giftBudget"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label class="mb-1 block text-xs font-semibold text-amber-200">Modo de PIN</label>
-              <select
-                name="evPinMode"
-                [(ngModel)]="ev.pinMode"
-                class="w-full rounded-xl border border-white/15 bg-[#0e261d] px-3.5 py-2.5 text-sm text-white"
-              >
-                <option value="FAMILY">Cada familia configura su PIN (recomendado)</option>
-                <option value="GLOBAL">Un solo PIN global para todas las familias</option>
-              </select>
-            </div>
-          </div>
-
-          @if (ev.pinMode === 'GLOBAL') {
-            <div class="max-w-xs">
-              <label class="mb-1 block text-xs font-semibold text-amber-200">
-                PIN Global (4 dígitos)
-              </label>
-              <input
-                type="text"
-                maxlength="4"
-                name="evSharedPin"
-                [(ngModel)]="ev.sharedPin"
-                class="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm font-bold tracking-widest text-white"
-              />
-            </div>
-          }
-
-          <!-- Itinerary editor -->
-          <div class="border-t border-white/10 pt-4">
-            <div class="mb-3 flex items-center justify-between">
-              <h3 class="font-bold text-amber-100">🕰️ Itinerario</h3>
-              <button
-                type="button"
-                (click)="addItinerarySlot()"
-                class="cursor-pointer rounded-xl bg-amber-400/20 px-3 py-1.5 text-xs font-bold text-amber-100"
-              >
-                + Agregar horario
-              </button>
-            </div>
-            <div class="space-y-2">
-              @for (slot of ev.itinerary; track slot.id; let i = $index) {
-                <div class="grid gap-2 sm:grid-cols-12">
-                  <input
-                    type="text"
-                    [name]="'time' + i"
-                    [(ngModel)]="slot.time"
-                    placeholder="20:00"
-                    class="rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white sm:col-span-2"
-                  />
-                  <input
-                    type="text"
-                    [name]="'emoji' + i"
-                    [(ngModel)]="slot.emoji"
-                    placeholder="🎄"
-                    class="rounded-xl border border-white/15 bg-black/30 px-2 py-2 text-center text-xs text-white sm:col-span-1"
-                  />
-                  <input
-                    type="text"
-                    [name]="'title' + i"
-                    [(ngModel)]="slot.title"
-                    placeholder="Actividad"
-                    class="rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white sm:col-span-4"
-                  />
-                  <input
-                    type="text"
-                    [name]="'desc' + i"
-                    [(ngModel)]="slot.description"
-                    placeholder="Detalle"
-                    class="rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white sm:col-span-4"
-                  />
-                  <button
-                    type="button"
-                    (click)="removeItinerarySlot(i)"
-                    class="cursor-pointer rounded-xl bg-red-500/20 text-xs text-red-200 sm:col-span-1"
-                  >
-                    ✕
-                  </button>
-                </div>
+              } @else {
+                <button type="button" class="btn btn-primary mt-5 w-full" [disabled]="saving()" (click)="newCode()">
+                  Crear código de invitación
+                </button>
               }
-            </div>
-          </div>
 
-          <div class="flex justify-end">
-            <button
-              type="submit"
-              class="cursor-pointer rounded-2xl bg-emerald-500 px-6 py-3 text-xs font-extrabold text-emerald-950 shadow-lg hover:brightness-110"
-            >
-              Guardar configuración
-            </button>
-          </div>
-        </form>
+              <div class="section">
+                <h2 class="heading">Falta que contesten</h2>
+                <ul class="rows mt-2">
+                  @for (home of unanswered(); track home.id) {
+                    <li class="row">
+                      <app-family-avatar [emblem]="home.avatarEmoji" [color]="home.accentColor" size="sm" />
+                      <div class="min-w-0">
+                        <p class="font-bold">{{ home.alias }}</p>
+                        <p class="meta">{{ home.names }}</p>
+                      </div>
+                    </li>
+                  } @empty {
+                    <li class="lede py-3">
+                      {{ families().length > 0 ? 'Ya contestaron todos.' : 'Todavía no se registra nadie.' }}
+                    </li>
+                  }
+                </ul>
+              </div>
+            </section>
+          }
+
+          @case ('fiesta') {
+            @if (form(); as f) {
+              <form class="animate-fade-in mt-8" (ngSubmit)="saveEvent()">
+                <h2 class="heading">Cuándo y dónde</h2>
+                <label class="field-label mt-4" for="ev-date">Fecha y hora</label>
+                <input id="ev-date" name="date" type="datetime-local" class="field" [ngModel]="f.dateTime" (ngModelChange)="patch({ dateTime: $event })" />
+
+                <label class="field-label mt-4" for="ev-place">Nombre del lugar</label>
+                <input id="ev-place" name="place" class="field" maxlength="80" placeholder="Casa de la abuela" [ngModel]="f.locationName" (ngModelChange)="patch({ locationName: $event })" />
+
+                <label class="field-label mt-4" for="ev-address">Dirección</label>
+                <input id="ev-address" name="address" class="field" maxlength="160" placeholder="Calle, número, colonia y ciudad" [ngModel]="f.locationAddress" (ngModelChange)="patch({ locationAddress: $event })" />
+
+                <label class="field-label mt-4" for="ev-maps">Enlace de Google Maps (opcional)</label>
+                <input id="ev-maps" name="maps" type="url" class="field" placeholder="https://maps.app.goo.gl/..." [ngModel]="f.mapsUrl" (ngModelChange)="patch({ mapsUrl: $event })" />
+                <p class="meta mt-1.5">Si lo dejas vacío, el mapa se arma con la dirección.</p>
+
+                <label class="field-label mt-4" for="ev-waze">Enlace de Waze (opcional)</label>
+                <input id="ev-waze" name="waze" type="url" class="field" placeholder="https://waze.com/ul/..." [ngModel]="f.wazeUrl" (ngModelChange)="patch({ wazeUrl: $event })" />
+
+                <h2 class="heading section">El plan de la noche</h2>
+                <ol class="rows mt-1">
+                  @for (slot of f.itinerary; track slot.id; let i = $index) {
+                    <li class="py-5">
+                      <div class="flex items-center justify-between gap-2">
+                        <input class="field !w-44" type="time" [name]="'time-' + slot.id" [attr.aria-label]="'Hora del momento ' + (i + 1)" [ngModel]="slot.time" (ngModelChange)="patchSlot(slot.id, { time: $event })" />
+                        <button type="button" class="icon-btn" [attr.aria-label]="'Quitar ' + (slot.title || 'este momento')" (click)="removeSlot(slot.id)">
+                          <app-icon name="trash" />
+                        </button>
+                      </div>
+                      <input class="field mt-2" maxlength="60" [name]="'title-' + slot.id" [attr.aria-label]="'Qué pasa en el momento ' + (i + 1)" placeholder="¿Qué pasa? La cena" [ngModel]="slot.title" (ngModelChange)="patchSlot(slot.id, { title: $event })" />
+                      <input class="field mt-2" maxlength="160" [name]="'detail-' + slot.id" [attr.aria-label]="'Detalle del momento ' + (i + 1)" placeholder="Detalle (opcional)" [ngModel]="slot.description ?? ''" (ngModelChange)="patchSlot(slot.id, { description: $event })" />
+                    </li>
+                  }
+                </ol>
+                <button type="button" class="link mt-3" (click)="addSlot()">
+                  <app-icon name="plus" />
+                  Agregar momento
+                </button>
+
+                <h2 class="heading section">El regalo</h2>
+                <label class="field-label mt-3" for="ev-budget">Lo más que se gasta en el amigo secreto</label>
+                <input id="ev-budget" name="budget" type="number" inputmode="numeric" min="0" step="50" class="field" [ngModel]="f.giftBudget" (ngModelChange)="patch({ giftBudget: $event })" />
+
+                <h2 class="heading section">Los PIN</h2>
+                <div class="segmented mt-3">
+                  <button type="button" [attr.aria-pressed]="f.pinMode === 'FAMILY'" (click)="patch({ pinMode: 'FAMILY' })">Uno por casa</button>
+                  <button type="button" [attr.aria-pressed]="f.pinMode === 'GLOBAL'" (click)="patch({ pinMode: 'GLOBAL' })">Uno para todos</button>
+                </div>
+                @if (f.pinMode === 'GLOBAL') {
+                  <label class="field-label mt-4" for="ev-pin">El PIN de todos (4 números)</label>
+                  <input id="ev-pin" name="sharedPin" class="field tracking-[0.4em]" inputmode="numeric" maxlength="4" [ngModel]="f.sharedPin" (ngModelChange)="patch({ sharedPin: $event })" />
+                }
+
+                @if (formProblem()) {
+                  <p class="mt-6 text-sm font-semibold text-berry-300" role="alert">{{ formProblem() }}</p>
+                }
+                <button type="submit" class="btn btn-primary mt-6 w-full" [disabled]="saving() || !!formProblem()">
+                  {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
+                </button>
+              </form>
+            }
+          }
+
+          @case ('familias') {
+            <section class="animate-fade-in mt-6">
+              <button type="button" class="btn btn-primary w-full" (click)="openNewFamily()">
+                <app-icon name="plus" />
+                Agregar una familia
+              </button>
+
+              <ul class="rows mt-4">
+                @for (home of families(); track home.id) {
+                  <li>
+                    <button type="button" class="row w-full text-left" (click)="openFamily(home)">
+                      <app-family-avatar [emblem]="home.avatarEmoji" [color]="home.accentColor" />
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate font-bold">{{ home.alias }}</span>
+                        <span class="meta block truncate">{{ memberNames(home) }}</span>
+                      </span>
+                      <app-icon name="chevron" class="text-frost" />
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="lede py-4">Todavía no hay familias. Manda la invitación o agrégalas tú.</li>
+                }
+              </ul>
+            </section>
+          }
+        }
       }
     </div>
+
+    @if (editing(); as home) {
+      <app-sheet [title]="home.alias" (closed)="editingId.set('')">
+        <form (ngSubmit)="saveFamily(home)">
+          <label class="field-label" for="home-name">Apellidos</label>
+          <input id="home-name" name="name" class="field" maxlength="60" [ngModel]="homeName()" (ngModelChange)="homeName.set($event)" />
+
+          <label class="field-label mt-4" for="home-pin">PIN de la casa</label>
+          <div class="flex gap-2">
+            <input id="home-pin" name="pin" class="field font-display !text-2xl font-bold tracking-[0.4em]" inputmode="numeric" maxlength="4" placeholder="Sin PIN" [ngModel]="homePin()" (ngModelChange)="homePin.set($event)" />
+            @if (home.pin) {
+              <button type="button" class="icon-btn !h-[3.25rem] !w-[3.25rem] border border-glacier-200/25" aria-label="Copiar PIN" (click)="copy(home.pin, 'PIN copiado')">
+                <app-icon name="copy" />
+              </button>
+            }
+          </div>
+          <p class="meta mt-1.5">Si lo dejas vacío, la próxima persona que entre inventa uno nuevo.</p>
+
+          <button type="submit" class="btn btn-secondary mt-4 w-full" [disabled]="saving() || !homeName().trim() || !validPin(homePin())">
+            Guardar
+          </button>
+        </form>
+
+        <h3 class="heading mt-8 !text-xl">Quiénes son</h3>
+        <ul class="rows mt-1">
+          @for (person of home.members; track person.id) {
+            <li class="row">
+              <p class="min-w-0 flex-1 font-semibold">
+                {{ name(person) }}
+                @if (person.isAdmin) {
+                  <span class="meta">(organiza)</span>
+                }
+              </p>
+              <button type="button" class="chip shrink-0" [attr.aria-label]="'Cambiar edad de ' + name(person)" (click)="toggleAdult(person)">
+                {{ person.isAdult ? 'Adulto' : 'Peque' }}
+              </button>
+              @if (person.id !== auth.member()?.id) {
+                <button type="button" class="icon-btn -mr-3" [attr.aria-label]="'Quitar a ' + name(person)" (click)="removeMember(person)">
+                  <app-icon name="trash" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+
+        <form class="mt-2 flex gap-2" (ngSubmit)="addMember(home.id)">
+          <input name="newMember" class="field" maxlength="60" aria-label="Nombre de otra persona" placeholder="Agregar a alguien" [ngModel]="newMember()" (ngModelChange)="newMember.set($event)" />
+          <button type="submit" class="btn btn-secondary !w-[3.25rem] shrink-0 !px-0" aria-label="Agregar" [disabled]="saving() || !newMember().trim()">
+            <app-icon name="plus" />
+          </button>
+        </form>
+
+        @if (home.id !== auth.family()?.id) {
+          <button type="button" class="link mt-6 !text-berry-300" (click)="removeFamily(home)">
+            <app-icon name="trash" />
+            Borrar esta familia
+          </button>
+        }
+      </app-sheet>
+    }
+
+    @if (creating()) {
+      <app-sheet title="Nueva familia" (closed)="creating.set(false)">
+        <form (ngSubmit)="createFamily()">
+          <label class="field-label" for="new-name">Apellidos</label>
+          <input id="new-name" name="name" class="field" maxlength="60" placeholder="Familia López Ruiz" [ngModel]="newName()" (ngModelChange)="newName.set($event)" />
+
+          <label class="field-label mt-4" for="new-people">Quiénes son, uno por renglón</label>
+          <textarea id="new-people" name="people" class="field" rows="4" placeholder="Carlos&#10;Ana&#10;Mateo (peque)" [ngModel]="newPeople()" (ngModelChange)="newPeople.set($event)"></textarea>
+          <p class="meta mt-1.5">Escribe (peque) después del nombre si es menor.</p>
+
+          <p class="meta mt-4">El apodo se elige solo y ellos lo pueden cambiar. El PIN lo inventa quien entre primero.</p>
+          <button type="submit" class="btn btn-primary mt-4 w-full" [disabled]="saving() || !newName().trim() || !newPeople().trim()">
+            Agregar familia
+          </button>
+        </form>
+      </app-sheet>
+    }
   `,
 })
 export class AdminComponent implements OnInit {
+  readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
+  private readonly route = inject(ActivatedRoute);
 
-  readonly families = signal<FamilyGroup[]>([]);
+  readonly shareUrl = whatsappInviteUrl;
+  readonly linkFor = inviteLink;
+  readonly name = (person: Member) => cleanName(person.fullName);
+
+  readonly tab = signal<Tab>('invitar');
   readonly event = signal<EventConfig | null>(null);
-  readonly feedback = signal('');
+  readonly form = signal<EventForm | null>(null);
+  readonly families = signal<FamilyGroup[]>([]);
+  readonly loadError = signal('');
+  readonly saving = signal(false);
 
-  readonly showCreateFamily = signal(false);
-  readonly aliasSuggestions = signal<AliasSuggestion[]>([]);
-  readonly newFamName = signal('');
-  readonly newFamAlias = signal('');
-  readonly newFamEmoji = signal('🎄');
-  readonly newFamColor = signal('#c81e32');
-  readonly newFamPin = signal('');
-  readonly newFamMembersCsv = signal('');
-  readonly memberNameInputs = signal<Record<string, string>>({});
+  readonly editingId = signal('');
+  readonly homeName = signal('');
+  readonly homePin = signal('');
+  readonly newMember = signal('');
+  readonly creating = signal(false);
+  readonly newName = signal('');
+  readonly newPeople = signal('');
+
+  readonly inviteCode = computed(() => this.event()?.inviteCode ?? '');
+  readonly editing = computed(
+    () => this.families().find((f) => f.id === this.editingId()) ?? null,
+  );
+
+  readonly unanswered = computed(() =>
+    this.families()
+      .map((home) => ({
+        ...home,
+        names: joinNames(
+          home.members.filter((m) => m.rsvpStatus === 'PENDING').map((m) => firstName(m.fullName)),
+        ),
+      }))
+      .filter((home) => home.names),
+  );
+
+  readonly formProblem = computed(() => {
+    const f = this.form();
+    if (!f) return '';
+    if (!f.dateTime) return 'Falta la fecha y la hora.';
+    if (f.pinMode === 'GLOBAL' && !/^\d{4}$/.test(f.sharedPin)) {
+      return 'Escribe el PIN de todos: son 4 números.';
+    }
+    const badLink = [f.mapsUrl, f.wazeUrl].some((url) => url.trim() && !/^https?:\/\//i.test(url.trim()));
+    if (badLink) return 'Los enlaces del mapa deben empezar con https://';
+    if (f.itinerary.some((slot) => !slot.title.trim())) {
+      return 'Hay un momento del plan sin nombre. Escríbelo o quítalo.';
+    }
+    return '';
+  });
 
   async ngOnInit(): Promise<void> {
-    await this.reload();
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    if (tab === 'fiesta' || tab === 'familias') this.tab.set(tab);
+    await this.load();
   }
 
-  async reload(): Promise<void> {
-    const [fams, ev] = await Promise.all([this.api.getFamilies(), this.api.getEvent()]);
-    this.families.set(fams);
-    this.event.set(ev);
-  }
-
-  async toggleCreateFamily(): Promise<void> {
-    const next = !this.showCreateFamily();
-    this.showCreateFamily.set(next);
-    if (next && this.aliasSuggestions().length === 0) {
-      await this.loadAliasSuggestions();
+  async load(): Promise<void> {
+    this.loadError.set('');
+    try {
+      const [families, event] = await Promise.all([this.api.getFamilies(), this.api.getEvent()]);
+      this.families.set(families);
+      this.setEvent(event);
+    } catch (error) {
+      this.loadError.set(errorMessage(error, 'No se pudo cargar el panel.'));
     }
   }
 
-  async loadAliasSuggestions(): Promise<void> {
-    const res = await this.api.getAliasSuggestions(6);
-    this.aliasSuggestions.set(res.suggestions);
+  memberNames(home: FamilyGroup): string {
+    return joinNames(home.members.map((m) => firstName(m.fullName))) || 'Sin integrantes';
   }
 
-  pickAlias(s: AliasSuggestion): void {
-    this.newFamAlias.set(s.alias);
-    this.newFamEmoji.set(s.emoji);
-    this.newFamColor.set(s.accentColor);
+  validPin(pin: string): boolean {
+    return pin === '' || /^\d{4}$/.test(pin);
   }
 
-  async createFamily(): Promise<void> {
-    if (!this.newFamName().trim()) return;
-    const members = this.newFamMembersCsv()
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((raw) => {
-        const isChild = /\(niñ[oa]\)|\(menor\)/i.test(raw);
-        return {
-          fullName: raw.replace(/\(niñ[oa]\)|\(menor\)/gi, '').trim(),
-          isAdult: !isChild,
-        };
-      });
-
-    await this.api.createFamily({
-      name: this.newFamName().trim(),
-      alias: this.newFamAlias().trim() || undefined,
-      avatarEmoji: this.newFamEmoji(),
-      accentColor: this.newFamColor(),
-      pin: this.newFamPin().trim() || null,
-      members,
-    });
-
-    this.newFamName.set('');
-    this.newFamAlias.set('');
-    this.newFamPin.set('');
-    this.newFamMembersCsv.set('');
-    this.showCreateFamily.set(false);
-    this.feedback.set('✅ Familia creada correctamente.');
-    await this.reload();
+  patch(changes: Partial<EventForm>): void {
+    this.form.update((f) => (f ? { ...f, ...changes } : f));
   }
 
-  async deleteFamily(id: string): Promise<void> {
-    await this.api.deleteFamily(id);
-    this.feedback.set('Familia eliminada.');
-    await this.reload();
+  patchSlot(id: string, changes: Partial<ItineraryItem>): void {
+    this.form.update((f) =>
+      f
+        ? { ...f, itinerary: f.itinerary.map((s) => (s.id === id ? { ...s, ...changes } : s)) }
+        : f,
+    );
   }
 
-  setMemberInput(famId: string, val: string): void {
-    this.memberNameInputs.update((curr) => ({ ...curr, [famId]: val }));
+  addSlot(): void {
+    const slot: ItineraryItem = { id: Date.now().toString(36), time: '21:00', title: '', description: '' };
+    this.form.update((f) => (f ? { ...f, itinerary: [...f.itinerary, slot] } : f));
   }
 
-  async addMember(famId: string, isAdult: boolean): Promise<void> {
-    const fullName = (this.memberNameInputs()[famId] || '').trim();
-    if (!fullName) return;
-    await this.api.addMember(famId, { fullName, isAdult });
-    this.setMemberInput(famId, '');
-    await this.reload();
-  }
-
-  async toggleAdult(memberId: string, isAdult: boolean): Promise<void> {
-    await this.api.updateMember(memberId, { isAdult });
-    await this.reload();
-  }
-
-  async deleteMember(memberId: string): Promise<void> {
-    await this.api.deleteMember(memberId);
-    await this.reload();
-  }
-
-  async copyPin(pin: string, famName: string): Promise<void> {
-    await navigator.clipboard.writeText(pin);
-    this.feedback.set(`📋 PIN de ${famName} (${pin}) copiado para compartir por WhatsApp.`);
-  }
-
-  addItinerarySlot(): void {
-    const ev = this.event();
-    if (!ev) return;
-    const item: ItineraryItem = {
-      id: String(Date.now()),
-      time: '21:00',
-      title: '',
-      description: '',
-      emoji: '✨',
-    };
-    this.event.set({ ...ev, itinerary: [...ev.itinerary, item] });
-  }
-
-  removeItinerarySlot(idx: number): void {
-    const ev = this.event();
-    if (!ev) return;
-    this.event.set({ ...ev, itinerary: ev.itinerary.filter((_, i) => i !== idx) });
+  removeSlot(id: string): void {
+    this.form.update((f) => (f ? { ...f, itinerary: f.itinerary.filter((s) => s.id !== id) } : f));
   }
 
   async saveEvent(): Promise<void> {
-    const ev = this.event();
-    if (!ev) return;
-    await this.api.updateEvent({
-      title: ev.title,
-      subtitle: ev.subtitle,
-      locationName: ev.locationName,
-      locationAddress: ev.locationAddress,
-      mapsUrl: ev.mapsUrl,
-      wazeUrl: ev.wazeUrl,
-      giftBudget: Number(ev.giftBudget),
-      pinMode: ev.pinMode,
-      sharedPin: ev.sharedPin,
-      itinerary: ev.itinerary,
+    const f = this.form();
+    if (!f || this.formProblem()) return;
+
+    this.saving.set(true);
+    await this.feedback.run(async () => {
+      const updated = await this.api.updateEvent({
+        eventDate: new Date(f.dateTime).toISOString(),
+        locationName: f.locationName.trim(),
+        locationAddress: f.locationAddress.trim(),
+        mapsUrl: f.mapsUrl.trim(),
+        wazeUrl: f.wazeUrl.trim(),
+        giftBudget: Number(f.giftBudget) || 0,
+        pinMode: f.pinMode,
+        ...(f.pinMode === 'GLOBAL' ? { sharedPin: f.sharedPin } : {}),
+        itinerary: [...f.itinerary].sort((a, b) => this.nightOrder(a.time) - this.nightOrder(b.time)),
+      });
+      this.setEvent(updated);
+    }, 'Datos de la fiesta guardados');
+    this.saving.set(false);
+  }
+
+  async copy(text: string, message: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.feedback.success(message);
+    } catch {
+      this.feedback.error(null, `Cópialo a mano: ${text}`);
+    }
+  }
+
+  async newCode(): Promise<void> {
+    if (this.inviteCode()) {
+      const accepted = await this.feedback.confirm({
+        title: 'Cambiar el código',
+        message: 'Los enlaces que ya mandaste dejarán de servir. Quien ya entró no se sale.',
+        confirmLabel: 'Sí, cambiarlo',
+      });
+      if (!accepted) return;
+    }
+
+    this.saving.set(true);
+    await this.feedback.run(async () => {
+      const { inviteCode } = await this.api.regenerateInviteCode();
+      saveInviteCode(inviteCode);
+      this.event.update((e) => (e ? { ...e, inviteCode } : e));
+    }, 'Código nuevo listo');
+    this.saving.set(false);
+  }
+
+  openFamily(home: FamilyGroup): void {
+    this.homeName.set(home.name);
+    this.homePin.set(home.pin ?? '');
+    this.newMember.set('');
+    this.editingId.set(home.id);
+  }
+
+  async saveFamily(home: FamilyGroup): Promise<void> {
+    if (!this.homeName().trim() || !this.validPin(this.homePin())) return;
+    const done = await this.change(
+      () =>
+        this.api.updateFamily(home.id, {
+          name: this.homeName().trim(),
+          pin: this.homePin() || null,
+        }),
+      'Cambios guardados',
+    );
+    if (done) this.editingId.set('');
+  }
+
+  async toggleAdult(person: Member): Promise<void> {
+    await this.change(() => this.api.updateMember(person.id, { isAdult: !person.isAdult }));
+  }
+
+  async addMember(familyId: string): Promise<void> {
+    const fullName = this.newMember().trim();
+    if (!fullName) return;
+    const done = await this.change(() => this.api.addMember(familyId, { fullName, isAdult: true }));
+    if (done) this.newMember.set('');
+  }
+
+  async removeMember(person: Member): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: `Quitar a ${this.name(person)}`,
+      message: 'Saldrá de la familia y del amigo secreto.',
+      confirmLabel: 'Sí, quitar',
     });
-    this.feedback.set('✅ Configuración de Navidad 2026 guardada.');
-    await this.reload();
+    if (accepted) await this.change(() => this.api.deleteMember(person.id));
+  }
+
+  async removeFamily(home: FamilyGroup): Promise<void> {
+    this.editingId.set('');
+    const accepted = await this.feedback.confirm({
+      title: `Borrar a ${home.alias}`,
+      message: `Se borran sus ${home.members.length} integrantes y lo que hayan confirmado. No se puede deshacer.`,
+      confirmLabel: 'Sí, borrar la familia',
+    });
+    if (accepted) await this.change(() => this.api.deleteFamily(home.id), 'Familia borrada');
+  }
+
+  openNewFamily(): void {
+    this.newName.set('');
+    this.newPeople.set('');
+    this.creating.set(true);
+  }
+
+  async createFamily(): Promise<void> {
+    const kid = /\((peque|niñ[oa]|menor)\)/gi;
+    const members = this.newPeople()
+      .split(/[\n,]/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => ({
+        fullName: line.replace(kid, '').trim(),
+        isAdult: !new RegExp(kid.source, 'i').test(line),
+      }))
+      .filter((m) => m.fullName);
+
+    const done = await this.change(
+      () => this.api.createFamily({ name: this.newName().trim(), members }),
+      'Familia agregada',
+    );
+    if (done) this.creating.set(false);
+  }
+
+  /** Ordena el plan considerando que lo de la madrugada va al final de la noche. */
+  private nightOrder(time: string): number {
+    const [hour, minute] = time.split(':').map(Number);
+    return ((hour < 6 ? hour + 24 : hour) || 0) * 60 + (minute || 0);
+  }
+
+  private async change(action: () => Promise<unknown>, message?: string): Promise<boolean> {
+    this.saving.set(true);
+    const done = await this.feedback.run(async () => {
+      await action();
+      this.families.set(await this.api.getFamilies());
+    }, message);
+    this.saving.set(false);
+    return done;
+  }
+
+  private setEvent(event: EventConfig): void {
+    this.event.set(event);
+    const placeholder = /^agrega aqu[ií]/i;
+    this.form.set({
+      dateTime: toLocalInput(event.eventDate),
+      locationName: event.locationName,
+      locationAddress: placeholder.test(event.locationAddress) ? '' : event.locationAddress,
+      mapsUrl: realLink(event.mapsUrl),
+      wazeUrl: realLink(event.wazeUrl),
+      giftBudget: event.giftBudget,
+      pinMode: event.pinMode,
+      sharedPin: event.sharedPin ?? '',
+      itinerary: event.itinerary.map((slot) => ({ ...slot })),
+    });
   }
 }

@@ -7,13 +7,19 @@ import {
   AliasSuggestion,
   Announcement,
   EventConfig,
-  EventSummary,
   ExpensesResponse,
   FamilyGroup,
-  ItineraryItem,
+  LoginFamily,
+  Photo,
+  PinMode,
   PlaylistResponse,
+  PublicEvent,
+  RequirementAction,
+  RsvpStatus,
   SearchTrackResult,
   SecretSantaResponse,
+  ShoppingAction,
+  ShoppingCategory,
   ShoppingItem,
 } from './models';
 
@@ -22,31 +28,35 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiUrl;
 
-  // Auth & Public Families
-  getPublicFamilies() {
+  // Acceso
+  getLoginFamilies() {
     return firstValueFrom(
-      this.http.get<{
-        pinMode: 'FAMILY' | 'GLOBAL';
-        hasGlobalPin: boolean;
-        families: FamilyGroup[];
-      }>(`${this.base}/auth/families`),
+      this.http.get<{ pinMode: PinMode; hasGlobalPin: boolean; families: LoginFamily[] }>(
+        `${this.base}/auth/families`,
+      ),
     );
   }
 
-  // Event & Summary
+  // Evento
+  getPublicEvent() {
+    return firstValueFrom(this.http.get<PublicEvent>(`${this.base}/event/public`));
+  }
+
   getEvent() {
     return firstValueFrom(this.http.get<EventConfig>(`${this.base}/event`));
   }
 
-  updateEvent(payload: Partial<EventConfig> & { itinerary?: ItineraryItem[] }) {
+  updateEvent(payload: Partial<EventConfig>) {
     return firstValueFrom(this.http.patch<EventConfig>(`${this.base}/event`, payload));
   }
 
-  getSummary() {
-    return firstValueFrom(this.http.get<EventSummary>(`${this.base}/event/summary`));
+  regenerateInviteCode() {
+    return firstValueFrom(
+      this.http.post<{ inviteCode: string }>(`${this.base}/event/invite-code`, {}),
+    );
   }
 
-  // Families & Alias Generator
+  // Familias
   getFamilies() {
     return firstValueFrom(this.http.get<FamilyGroup[]>(`${this.base}/families`));
   }
@@ -65,7 +75,7 @@ export class ApiService {
     avatarEmoji?: string;
     accentColor?: string;
     pin?: string | null;
-    members?: Array<{ fullName: string; isAdult: boolean; isAdmin?: boolean }>;
+    members?: Array<{ fullName: string; isAdult: boolean }>;
   }) {
     return firstValueFrom(this.http.post<FamilyGroup>(`${this.base}/families`, payload));
   }
@@ -87,18 +97,13 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/families/${id}`));
   }
 
-  addMember(familyId: string, payload: { fullName: string; isAdult: boolean; isAdmin?: boolean }) {
+  addMember(familyId: string, payload: { fullName: string; isAdult: boolean }) {
     return firstValueFrom(this.http.post(`${this.base}/families/${familyId}/members`, payload));
   }
 
   updateMember(
     memberId: string,
-    payload: {
-      fullName?: string;
-      isAdult?: boolean;
-      isAdmin?: boolean;
-      rsvpStatus?: 'PENDING' | 'CONFIRMED' | 'DECLINED';
-    },
+    payload: { fullName?: string; isAdult?: boolean; isAdmin?: boolean; rsvpStatus?: RsvpStatus },
   ) {
     return firstValueFrom(this.http.patch(`${this.base}/families/members/${memberId}`, payload));
   }
@@ -107,12 +112,12 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/families/members/${memberId}`));
   }
 
-  // Announcements
+  // Avisos
   getAnnouncements() {
     return firstValueFrom(this.http.get<Announcement[]>(`${this.base}/announcements`));
   }
 
-  createAnnouncement(payload: { title: string; body: string; emoji?: string; pinned?: boolean }) {
+  createAnnouncement(payload: { title: string; body: string; pinned?: boolean }) {
     return firstValueFrom(this.http.post<Announcement>(`${this.base}/announcements`, payload));
   }
 
@@ -120,40 +125,32 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/announcements/${id}`));
   }
 
-  // Shopping
+  // Compras
   getShopping() {
     return firstValueFrom(this.http.get<ShoppingItem[]>(`${this.base}/shopping`));
   }
 
   createShoppingItem(payload: {
     title: string;
-    category: string;
+    category: ShoppingCategory;
     quantity?: string;
     notes?: string;
-    estimatedCost?: number | null;
     claimAs?: 'NONE' | 'SELF' | 'FAMILY';
   }) {
     return firstValueFrom(this.http.post<ShoppingItem>(`${this.base}/shopping`, payload));
   }
 
-  updateShoppingItem(
-    id: string,
-    payload: {
-      title?: string;
-      category?: string;
-      quantity?: string;
-      notes?: string;
-      action?: 'CLAIM_SELF' | 'CLAIM_FAMILY' | 'UNCLAIM' | 'MARK_PURCHASED';
-    },
-  ) {
-    return firstValueFrom(this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, payload));
+  updateShoppingItem(id: string, action: ShoppingAction) {
+    return firstValueFrom(
+      this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { action }),
+    );
   }
 
   deleteShoppingItem(id: string) {
     return firstValueFrom(this.http.delete(`${this.base}/shopping/${id}`));
   }
 
-  // Activities
+  // Juegos
   getActivities() {
     return firstValueFrom(this.http.get<Activity[]>(`${this.base}/activities`));
   }
@@ -162,7 +159,6 @@ export class ApiService {
     title: string;
     description?: string;
     scheduledTime?: string;
-    emoji?: string;
     requirements?: Array<{ itemName: string; quantity?: string }>;
   }) {
     return firstValueFrom(this.http.post<Activity>(`${this.base}/activities`, payload));
@@ -172,22 +168,15 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/activities/${id}`));
   }
 
-  toggleActivityVote(id: string) {
-    return firstValueFrom(this.http.post<{ voted: boolean }>(`${this.base}/activities/${id}/vote`, {}));
-  }
-
-  addActivityRequirement(activityId: string, payload: { itemName: string; quantity?: string }) {
+  addActivityRequirement(activityId: string, itemName: string) {
     return firstValueFrom(
-      this.http.post(`${this.base}/activities/${activityId}/requirements`, payload),
+      this.http.post(`${this.base}/activities/${activityId}/requirements`, { itemName }),
     );
   }
 
-  updateActivityRequirement(
-    reqId: string,
-    payload: { action?: 'CLAIM_SELF' | 'CLAIM_FAMILY' | 'UNCLAIM' | 'MARK_READY' },
-  ) {
+  updateActivityRequirement(reqId: string, action: RequirementAction) {
     return firstValueFrom(
-      this.http.patch(`${this.base}/activities/requirements/${reqId}`, payload),
+      this.http.patch(`${this.base}/activities/requirements/${reqId}`, { action }),
     );
   }
 
@@ -195,7 +184,7 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/activities/requirements/${reqId}`));
   }
 
-  // Expenses
+  // Gastos
   getExpenses() {
     return firstValueFrom(this.http.get<ExpensesResponse>(`${this.base}/expenses`));
   }
@@ -203,8 +192,6 @@ export class ApiService {
   createExpense(payload: {
     description: string;
     amount: number;
-    paidByMemberId?: string;
-    paidByFamilyId?: string;
     shoppingItemId?: string | null;
     notes?: string;
   }) {
@@ -215,7 +202,7 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/expenses/${id}`));
   }
 
-  // Secret Santa
+  // Amigo secreto
   getSecretSanta() {
     return firstValueFrom(this.http.get<SecretSantaResponse>(`${this.base}/secret-santa`));
   }
@@ -238,7 +225,7 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/secret-santa/draw`));
   }
 
-  // Playlist & Spotify
+  // Música
   getPlaylist() {
     return firstValueFrom(this.http.get<PlaylistResponse>(`${this.base}/playlist`));
   }
@@ -251,16 +238,8 @@ export class ApiService {
     );
   }
 
-  addTrack(payload: {
-    title: string;
-    artist: string;
-    albumArtUrl?: string;
-    spotifyUri?: string;
-    spotifyTrackId?: string;
-    previewUrl?: string;
-    externalUrl?: string;
-  }) {
-    return firstValueFrom(this.http.post(`${this.base}/playlist/tracks`, payload));
+  addTrack(track: Omit<SearchTrackResult, 'source'>) {
+    return firstValueFrom(this.http.post(`${this.base}/playlist/tracks`, track));
   }
 
   toggleTrackVote(id: string) {
@@ -286,9 +265,22 @@ export class ApiService {
     );
   }
 
-  linkSpotifyPlaylistUrl(playlistUrl: string, playlistName?: string) {
+  linkSpotifyPlaylistUrl(playlistUrl: string) {
     return firstValueFrom(
-      this.http.patch(`${this.base}/playlist/spotify/playlist-url`, { playlistUrl, playlistName }),
+      this.http.patch(`${this.base}/playlist/spotify/playlist-url`, { playlistUrl }),
     );
+  }
+
+  // Álbum de fotos
+  getPhotos() {
+    return firstValueFrom(this.http.get<Photo[]>(`${this.base}/photos`));
+  }
+
+  uploadPhoto(payload: { image: string; thumb: string; width: number; height: number }) {
+    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/photos`, payload));
+  }
+
+  deletePhoto(id: string) {
+    return firstValueFrom(this.http.delete(`${this.base}/photos/${id}`));
   }
 }

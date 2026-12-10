@@ -1,431 +1,572 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
-import { CurrencyPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Announcement, EventConfig, EventSummary } from '../../core/models';
+import { FeedbackService } from '../../core/feedback.service';
+import {
+  cleanName,
+  countdownLabel,
+  daysUntil,
+  errorMessage,
+  eventDateLabels,
+  firstName,
+  formatMoney,
+  joinNames,
+  mediaUrl,
+  placeInfo,
+} from '../../core/format';
+import { whatsappInviteUrl } from '../../core/invite';
+import {
+  Activity,
+  Announcement,
+  EventConfig,
+  ExpensesResponse,
+  FamilyGroup,
+  Photo,
+  RsvpStatus,
+  SecretSantaResponse,
+  ShoppingItem,
+} from '../../core/models';
+import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
+import { IconComponent } from '../../shared/icon.component';
+import { SheetComponent } from '../../shared/sheet.component';
+import { WinterSceneComponent } from '../../shared/winter-scene.component';
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
-  imports: [RouterLink, FormsModule, CurrencyPipe],
+  imports: [
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    FamilyAvatarComponent,
+    IconComponent,
+    SheetComponent,
+    WinterSceneComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-6">
-      <!-- Hero Countdown -->
-      <section class="festive-card-warm relative overflow-hidden rounded-3xl p-6 sm:p-8">
-        <div
-          class="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-amber-400/20 blur-3xl"
-        ></div>
-        <div class="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-black/25 px-3 py-1 text-xs font-semibold text-amber-200"
-            >
-              {{ auth.family()?.avatarEmoji }} Hola, {{ auth.member()?.fullName }} ·
-              {{ auth.family()?.alias }}
-            </span>
-            <h1 class="font-display mt-3 text-3xl font-bold text-amber-50 sm:text-4xl">
-              {{ event()?.title || 'Navidad 2026' }}
-            </h1>
-            <p class="mt-1 text-sm text-amber-100/85">
-              {{ event()?.subtitle || 'Organización familiar en equipo · 24 de diciembre' }}
-            </p>
-          </div>
-
-          <!-- Live Countdown -->
-          <div class="grid grid-cols-4 gap-2 sm:gap-3">
-            @for (unit of countdown(); track unit.label) {
-              <div
-                class="flex min-w-[68px] flex-col items-center rounded-2xl border border-amber-200/25 bg-black/35 px-3 py-3 text-center"
-              >
-                <span class="font-display text-2xl font-extrabold text-amber-200 sm:text-3xl">
-                  {{ unit.value }}
-                </span>
-                <span class="text-[10px] font-semibold tracking-wider text-amber-100/70 uppercase">
-                  {{ unit.label }}
-                </span>
-              </div>
-            }
-          </div>
+    @if (loadError()) {
+      <div class="page text-center">
+        <h1 class="title mt-16">No pudimos cargar la fiesta</h1>
+        <p class="lede mt-3">{{ loadError() }}</p>
+        <button type="button" class="btn btn-primary mt-7 w-full" (click)="load()">Intentar de nuevo</button>
+      </div>
+    } @else if (!event()) {
+      <div aria-label="Cargando">
+        <div class="skeleton h-80 !rounded-none"></div>
+        <div class="mx-auto max-w-xl space-y-4 px-5 pt-6">
+          <div class="skeleton h-14 w-2/3"></div>
+          <div class="skeleton h-8 w-1/2"></div>
+          <div class="skeleton h-56"></div>
         </div>
-      </section>
-
-      <!-- Independent Phases Grid -->
-      <section>
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="font-display text-xl font-bold text-amber-50">
-            Fases independientes · Entra a la que gustes
-          </h2>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <a
-            routerLink="/reunion"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">📅</span>
-              <span class="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-200">
-                Fase 1
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Reunión y Asistencia
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Hora, mapa, itinerario y confirmación de adultos y niños.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 flex items-center gap-3 text-xs font-semibold text-amber-200">
-                <span>✅ {{ s.rsvp.confirmedTotal }} confirmados</span>
-                <span class="text-white/30">·</span>
-                <span>🧑 {{ s.rsvp.confirmedAdults }} adultos / 🧒 {{ s.rsvp.confirmedKids }} niños</span>
-              </div>
-            }
-          </a>
-
-          <a
-            routerLink="/compras"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">🛒</span>
-              <span class="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-bold text-amber-200">
-                Fase 2
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Compras y Aportaciones
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Qué hace falta y quién ya lo apartó o compró.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 flex items-center gap-3 text-xs font-semibold text-amber-200">
-                <span>📦 {{ s.shopping.pending }} pendientes</span>
-                <span class="text-white/30">·</span>
-                <span>✔️ {{ s.shopping.claimed + s.shopping.purchased }}/{{ s.shopping.total }} cubiertos</span>
-              </div>
-            }
-          </a>
-
-          <a
-            routerLink="/actividades"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">🪅</span>
-              <span class="rounded-full bg-red-500/20 px-2.5 py-0.5 text-xs font-bold text-red-200">
-                Fase 3
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Actividades y Materiales
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Vota juegos y revisa qué se ocupa para cada actividad.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 flex items-center gap-3 text-xs font-semibold text-amber-200">
-                <span>🎉 {{ s.activities.total }} actividades</span>
-                <span class="text-white/30">·</span>
-                <span>📋 {{ s.activities.requirementsReady }}/{{ s.activities.requirementsTotal }} materiales</span>
-              </div>
-            }
-          </a>
-
-          <a
-            routerLink="/gastos"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">💸</span>
-              <span class="rounded-full bg-teal-500/20 px-2.5 py-0.5 text-xs font-bold text-teal-200">
-                Fase 4
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Gastos Compartidos
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Todo se suma y se divide equitativamente entre los adultos.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 flex items-center gap-3 text-xs font-semibold text-amber-200">
-                <span>Total: {{ s.expenses.totalSpent | currency: 'MXN' : 'symbol-narrow' : '1.0-0' }}</span>
-                <span class="text-white/30">·</span>
-                <span>{{ s.expenses.sharePerAdult | currency: 'MXN' : 'symbol-narrow' : '1.0-0' }}/adulto</span>
-              </div>
-            }
-          </a>
-
-          <a
-            routerLink="/intercambio"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">🎁</span>
-              <span class="rounded-full bg-pink-500/20 px-2.5 py-0.5 text-xs font-bold text-pink-200">
-                Fase 5
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Amigo Secreto
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Inscripción, wishlist y sorteo que evita repetir familia.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 text-xs font-semibold text-amber-200">
-                🎄 {{ s.secretSanta.participantsCount }} inscritos · Tope
-                {{ event()?.giftBudget | currency: 'MXN' : 'symbol-narrow' : '1.0-0' }}
-              </div>
-            }
-          </a>
-
-          <a
-            routerLink="/playlist"
-            class="festive-card group rounded-3xl p-5 transition hover:-translate-y-1 hover:border-amber-300/45"
-          >
-            <div class="mb-3 flex items-center justify-between">
-              <span class="text-3xl">🎵</span>
-              <span class="rounded-full bg-green-500/20 px-2.5 py-0.5 text-xs font-bold text-green-200">
-                Fase 6
-              </span>
-            </div>
-            <h3 class="font-display text-lg font-bold text-amber-50 group-hover:text-amber-200">
-              Playlist Spotify
-            </h3>
-            <p class="mt-1 text-xs text-emerald-100/75">
-              Propón canciones para la fiesta y escúchalas directo aquí.
-            </p>
-            @if (summary(); as s) {
-              <div class="mt-4 text-xs font-semibold text-amber-200">
-                🎶 {{ s.playlist.tracksCount }} canciones en la lista
-              </div>
-            }
-          </a>
-        </div>
-      </section>
-
-      <!-- Family Notice Board -->
-      <section class="festive-card rounded-3xl p-6">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-display text-xl font-bold text-amber-50">📢 Muro de Avisos</h2>
-            <p class="text-xs text-emerald-100/75">
-              Recordatorios rápidos para que nadie olvide chamarra, tuppers o detalles clave.
-            </p>
-          </div>
-          <button
-            type="button"
-            (click)="showForm.set(!showForm())"
-            class="cursor-pointer rounded-xl bg-amber-400/20 px-4 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400/30"
-          >
-            {{ showForm() ? 'Cerrar' : '+ Publicar aviso' }}
-          </button>
-        </div>
-
-        @if (showForm()) {
-          <form
-            (ngSubmit)="postAnnouncement()"
-            class="mb-5 space-y-3 rounded-2xl border border-amber-300/25 bg-black/25 p-4"
-          >
-            <div class="grid gap-3 sm:grid-cols-4">
-              <input
-                type="text"
-                name="emoji"
-                [ngModel]="newEmoji()"
-                (ngModelChange)="newEmoji.set($event)"
-                placeholder="📢"
-                class="rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-center text-lg text-white"
-              />
-              <input
-                type="text"
-                name="title"
-                [ngModel]="newTitle()"
-                (ngModelChange)="newTitle.set($event)"
-                placeholder="Título del aviso (ej. Traigan chamarra)"
-                class="rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white sm:col-span-3"
-              />
-            </div>
-            <textarea
-              name="body"
-              rows="2"
-              [ngModel]="newBody()"
-              (ngModelChange)="newBody.set($event)"
-              placeholder="Escribe el mensaje para toda la familia..."
-              class="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
-            ></textarea>
-            <div class="flex items-center justify-between">
-              @if (auth.isAdmin()) {
-                <label class="flex items-center gap-2 text-xs text-amber-200">
-                  <input
-                    type="checkbox"
-                    name="pinned"
-                    [ngModel]="newPinned()"
-                    (ngModelChange)="newPinned.set($event)"
-                  />
-                  Fijar aviso arriba
-                </label>
-              } @else {
-                <span></span>
-              }
-              <button
-                type="submit"
-                [disabled]="posting() || !newTitle().trim() || !newBody().trim()"
-                class="cursor-pointer rounded-xl bg-gradient-to-r from-red-600 to-amber-500 px-5 py-2 text-xs font-bold text-white disabled:opacity-45"
-              >
-                {{ posting() ? 'Publicando...' : 'Publicar' }}
-              </button>
-            </div>
-          </form>
-        }
-
-        <div class="space-y-3">
-          @for (a of announcements(); track a.id) {
-            <div
-              class="rounded-2xl border p-4"
-              [class]="
-                a.pinned
-                  ? 'border-amber-300/35 bg-amber-400/10'
-                  : 'border-white/10 bg-black/20'
-              "
-            >
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3">
-                  <span class="text-2xl">{{ a.emoji }}</span>
-                  <div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <h3 class="font-bold text-amber-50">{{ a.title }}</h3>
-                      @if (a.pinned) {
-                        <span
-                          class="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 uppercase"
-                        >
-                          Fijado
-                        </span>
-                      }
-                    </div>
-                    <p class="mt-1 text-sm leading-relaxed text-emerald-100/85">{{ a.body }}</p>
-                    <p class="mt-2 text-[11px] text-emerald-200/60">
-                      Por {{ a.authorName }}
-                      @if (a.authorFamilyAlias) {
-                        · {{ a.authorFamilyAlias }}
-                      }
-                    </p>
-                  </div>
-                </div>
-                @if (auth.isAdmin() || a.authorMemberId === auth.member()?.id) {
-                  <button
-                    type="button"
-                    (click)="deleteAnnouncement(a.id)"
-                    class="cursor-pointer text-xs text-red-300/70 hover:text-red-200"
-                    title="Eliminar aviso"
-                  >
-                    🗑️
-                  </button>
-                }
-              </div>
-            </div>
-          } @empty {
-            <p class="py-4 text-center text-sm text-emerald-100/60">
-              Aún no hay avisos publicados. ¡Anímate a escribir el primero!
-            </p>
+      </div>
+    } @else if (event(); as ev) {
+      <!-- Portada: la foto de la familia o, mientras no haya, la noche nevada -->
+      <div class="relative h-[21rem] overflow-hidden sm:h-[26rem]">
+        <div class="absolute inset-0 [mask-image:linear-gradient(to_bottom,black_58%,transparent)]">
+          @if (heroUrl(); as url) {
+            <img [src]="url" alt="Foto de la familia" class="h-full w-full object-cover" />
+            <div class="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-night-900/85 to-transparent"></div>
+          } @else {
+            <app-winter-scene class="mx-auto h-full max-w-xl pt-10 sm:[mask-image:linear-gradient(to_right,transparent,black_18%,black_82%,transparent)]" />
           }
         </div>
-      </section>
-    </div>
+      </div>
+
+      <div class="relative mx-auto -mt-12 max-w-xl px-5">
+        <!-- Cuándo y dónde -->
+        <section aria-label="Cuándo y dónde" class="rise">
+          <p class="lede">Hola, {{ myFirstName() }}. {{ countdown() }}.</p>
+          <h1 class="font-display mt-1 font-bold">
+            <span class="block text-[3.6rem] leading-[0.98] tracking-tight">{{ date()!.weekdayAndDay }}</span>
+            <span class="block text-[clamp(1.55rem,7.8vw,2rem)] leading-tight font-semibold text-glacier-200 italic">
+              {{ date()!.month }}, <span class="whitespace-nowrap">{{ date()!.time }}</span>
+            </span>
+          </h1>
+
+          <div class="mt-5 flex items-start gap-3">
+            <app-icon name="pin" size="h-6 w-6" class="mt-0.5 text-glacier-300" />
+            <div class="min-w-0">
+              <p class="text-lg leading-snug font-bold">{{ place()!.name }}</p>
+              @if (place()!.address) {
+                <p class="meta">{{ place()!.address }}</p>
+              } @else if (auth.isAdmin()) {
+                <a routerLink="/admin" [queryParams]="{ tab: 'fiesta' }" class="link">Poner la dirección</a>
+              } @else {
+                <p class="meta">La dirección se avisa pronto.</p>
+              }
+            </div>
+          </div>
+
+          @if (place()!.mapsUrl || place()!.wazeUrl) {
+            <div class="mt-4 flex gap-2.5">
+              @if (place()!.mapsUrl; as maps) {
+                <a class="btn btn-secondary flex-1" [href]="maps" target="_blank" rel="noopener">
+                  <app-icon name="navigate" />
+                  Cómo llegar
+                </a>
+              }
+              @if (place()!.wazeUrl; as waze) {
+                <a class="btn btn-secondary" [class.flex-1]="!place()!.mapsUrl" [href]="waze" target="_blank" rel="noopener">
+                  Waze
+                </a>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- Lo que te toca -->
+        <section class="section rise" style="--i: 1" aria-labelledby="mine-title">
+          <h2 id="mine-title" class="heading mb-3">Lo tuyo</h2>
+          <div class="panel px-5 py-1">
+            <ul class="rows">
+              @if (me(); as person) {
+                @if (person.rsvpStatus === 'PENDING') {
+                  <li class="py-5">
+                    <p class="font-display text-2xl font-bold">¿Vas a ir?</p>
+                    <div class="mt-3 flex gap-2.5">
+                      <button type="button" class="btn btn-primary flex-1" [disabled]="saving()" (click)="answer('CONFIRMED')">
+                        Sí voy
+                      </button>
+                      <button type="button" class="btn btn-secondary flex-1" [disabled]="saving()" (click)="answer('DECLINED')">
+                        No puedo
+                      </button>
+                    </div>
+                  </li>
+                } @else {
+                  <li class="row">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full" [class]="person.rsvpStatus === 'CONFIRMED' ? 'bg-snow text-night-900' : 'bg-glacier-200/15 text-glacier-200'">
+                      <app-icon [name]="person.rsvpStatus === 'CONFIRMED' ? 'check' : 'x'" />
+                    </span>
+                    <p class="flex-1 font-semibold">
+                      {{ person.rsvpStatus === 'CONFIRMED' ? 'Confirmaste que vas' : 'Avisaste que no vas' }}
+                    </p>
+                    <button
+                      type="button"
+                      class="link"
+                      [disabled]="saving()"
+                      (click)="answer(person.rsvpStatus === 'CONFIRMED' ? 'DECLINED' : 'CONFIRMED')"
+                    >
+                      {{ person.rsvpStatus === 'CONFIRMED' ? 'No podré' : 'Sí voy' }}
+                    </button>
+                  </li>
+                }
+              }
+
+              @if (pendingAtHome().length > 0) {
+                <li>
+                  <a routerLink="/reunion" class="row">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                      <app-icon name="users" />
+                    </span>
+                    <p class="flex-1">Falta saber si va <strong>{{ pendingAtHomeNames() }}</strong></p>
+                    <app-icon name="chevron" class="text-frost" />
+                  </a>
+                </li>
+              }
+
+              <li>
+                <a routerLink="/compras" class="row">
+                  <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                    <app-icon name="list" />
+                  </span>
+                  <p class="flex-1">
+                    @if (myThings().length > 0) {
+                      Te toca llevar <strong>{{ myThingsText() }}</strong>
+                    } @else if (freeThings() > 0) {
+                      Todavía no llevas nada
+                      <span class="meta block">{{ freeThings() === 1 ? 'Queda 1 cosa sin dueño' : 'Hay ' + freeThings() + ' cosas sin dueño' }}</span>
+                    } @else {
+                      Por ahora no falta nada en la lista
+                    }
+                  </p>
+                  <app-icon name="chevron" class="text-frost" />
+                </a>
+              </li>
+
+              @if (santa(); as s) {
+                <li>
+                  @if (s.locked && s.myAssignment?.revealed) {
+                    <div class="row">
+                      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-berry-600 text-white">
+                        <app-icon name="gift" />
+                      </span>
+                      <p class="flex-1">
+                        Tu regalo es para
+                        <strong>{{ showReceiver() ? receiverName() : '•••••' }}</strong>
+                        <span class="meta block">Hasta {{ money(s.budget) }}</span>
+                      </p>
+                      <button type="button" class="link min-w-11 justify-center" (click)="showReceiver.set(!showReceiver())">
+                        {{ showReceiver() ? 'Ocultar' : 'Ver' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <a routerLink="/intercambio" class="row">
+                      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                        <app-icon name="gift" />
+                      </span>
+                      <p class="flex-1">
+                        @if (s.locked && s.myAssignment) {
+                          <strong>Ya salió el sorteo.</strong> Abre tu regalo secreto
+                        } @else if (s.locked) {
+                          El amigo secreto ya se sorteó
+                        } @else if (s.myOptIn) {
+                          Estás en el amigo secreto
+                          <span class="meta block">{{ s.myWishlist.length === 0 ? 'Anota qué te gustaría recibir' : 'Falta que se haga el sorteo' }}</span>
+                        } @else {
+                          ¿Le entras al amigo secreto?
+                          <span class="meta block">Regalo de hasta {{ money(s.budget) }}</span>
+                        }
+                      </p>
+                      <app-icon name="chevron" class="text-frost" />
+                    </a>
+                  }
+                </li>
+              }
+
+              @if (moneyText()) {
+                <li>
+                  <a routerLink="/gastos" class="row">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-glacier-200/10 text-glacier-200">
+                      <app-icon name="wallet" />
+                    </span>
+                    <p class="flex-1">{{ moneyText() }}</p>
+                    <app-icon name="chevron" class="text-frost" />
+                  </a>
+                </li>
+              }
+            </ul>
+          </div>
+        </section>
+
+        <!-- Quién va -->
+        <section class="section" aria-labelledby="who-title">
+          <div class="section-head">
+            <h2 id="who-title" class="heading">Quién va</h2>
+            <a routerLink="/reunion" class="link">Ver la noche</a>
+          </div>
+          <p class="lede">{{ attendanceText() }}</p>
+
+          <ul class="rows mt-2">
+            @for (family of familyAttendance(); track family.id) {
+              <li class="row">
+                <app-family-avatar [emblem]="family.avatarEmoji" [color]="family.accentColor" />
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-bold">{{ family.alias }}</p>
+                  <p class="meta">{{ family.detail }}</p>
+                </div>
+              </li>
+            }
+          </ul>
+
+          @if (ev.inviteCode; as code) {
+            <a class="btn btn-secondary mt-3 w-full" [href]="shareUrl(code)" target="_blank" rel="noopener">
+              <app-icon name="chat" />
+              Invitar por WhatsApp
+            </a>
+          }
+        </section>
+
+        <!-- Avisos -->
+        <section class="section" aria-labelledby="news-title">
+          <div class="section-head">
+            <h2 id="news-title" class="heading">Avisos</h2>
+            <button type="button" class="link" (click)="composing.set(true)">
+              <app-icon name="plus" />
+              Escribir
+            </button>
+          </div>
+          <ul class="rows">
+            @for (note of announcements(); track note.id) {
+              <li class="py-4">
+                <div class="flex items-start gap-2">
+                  <h3 class="flex-1 text-lg leading-snug font-bold">{{ note.title }}</h3>
+                  @if (auth.isAdmin() || note.authorMemberId === auth.member()?.id) {
+                    <button
+                      type="button"
+                      class="icon-btn -mt-2 -mr-3"
+                      [attr.aria-label]="'Borrar el aviso ' + note.title"
+                      (click)="removeAnnouncement(note)"
+                    >
+                      <app-icon name="trash" />
+                    </button>
+                  }
+                </div>
+                <p class="lede mt-1 whitespace-pre-line">{{ note.body }}</p>
+                <p class="meta mt-2">{{ authorName(note) }}, {{ note.createdAt | date: "d 'de' MMMM" }}</p>
+              </li>
+            } @empty {
+              <li class="meta py-3">Aquí aparecen los recados para toda la familia.</li>
+            }
+          </ul>
+        </section>
+
+        <!-- Fotos -->
+        <section class="section" aria-labelledby="photos-title">
+          <div class="section-head">
+            <h2 id="photos-title" class="heading">Fotos</h2>
+            @if (latestPhotos().length > 0) {
+              <a routerLink="/fotos" class="link">Ver álbum</a>
+            }
+          </div>
+          @if (latestPhotos().length > 0) {
+            <a routerLink="/fotos" class="grid grid-cols-3 gap-2" aria-label="Abrir el álbum de fotos">
+              @for (photo of latestPhotos(); track photo.id) {
+                <img [src]="media(photo.thumbPath)" alt="" loading="lazy" class="aspect-square w-full rounded-2xl object-cover" />
+              }
+            </a>
+          } @else {
+            <p class="meta mb-3">El álbum está vacío. Estrénalo con una foto de la Navidad pasada.</p>
+            <a routerLink="/fotos" class="btn btn-secondary w-full">
+              <app-icon name="camera" />
+              Subir la primera foto
+            </a>
+          }
+        </section>
+      </div>
+    }
+
+    @if (composing()) {
+      <app-sheet title="Aviso para todos" (closed)="composing.set(false)">
+        <form (ngSubmit)="publish()">
+          <label class="field-label" for="note-title">Título</label>
+          <input id="note-title" name="title" class="field" maxlength="80" placeholder="Traigan una silla extra" [ngModel]="noteTitle()" (ngModelChange)="noteTitle.set($event)" />
+          <label class="field-label mt-4" for="note-body">Mensaje</label>
+          <textarea id="note-body" name="body" class="field" rows="4" maxlength="500" [ngModel]="noteBody()" (ngModelChange)="noteBody.set($event)"></textarea>
+          <button type="submit" class="btn btn-primary mt-5 w-full" [disabled]="saving() || !noteTitle().trim() || !noteBody().trim()">
+            Publicar
+          </button>
+        </form>
+      </app-sheet>
+    }
   `,
 })
 export class DashboardComponent implements OnInit {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
 
   readonly event = signal<EventConfig | null>(null);
-  readonly summary = signal<EventSummary | null>(null);
+  readonly families = signal<FamilyGroup[]>([]);
+  readonly shopping = signal<ShoppingItem[]>([]);
+  readonly activities = signal<Activity[]>([]);
+  readonly santa = signal<SecretSantaResponse | null>(null);
+  readonly expenses = signal<ExpensesResponse | null>(null);
   readonly announcements = signal<Announcement[]>([]);
-  readonly countdown = signal([
-    { label: 'Días', value: '00' },
-    { label: 'Horas', value: '00' },
-    { label: 'Min', value: '00' },
-    { label: 'Seg', value: '00' },
-  ]);
+  readonly photos = signal<Photo[]>([]);
 
-  readonly showForm = signal(false);
-  readonly newEmoji = signal('📢');
-  readonly newTitle = signal('');
-  readonly newBody = signal('');
-  readonly newPinned = signal(false);
-  readonly posting = signal(false);
+  readonly loadError = signal('');
+  readonly saving = signal(false);
+  readonly showReceiver = signal(false);
+  readonly composing = signal(false);
+  readonly noteTitle = signal('');
+  readonly noteBody = signal('');
+
+  readonly money = formatMoney;
+  readonly media = mediaUrl;
+  readonly shareUrl = whatsappInviteUrl;
+
+  readonly date = computed(() => {
+    const ev = this.event();
+    return ev ? eventDateLabels(ev.eventDate) : null;
+  });
+  readonly countdown = computed(() => {
+    const ev = this.event();
+    return ev ? countdownLabel(daysUntil(ev.eventDate)) : '';
+  });
+  readonly place = computed(() => {
+    const ev = this.event();
+    return ev ? placeInfo(ev) : null;
+  });
+  readonly heroUrl = computed(() => {
+    const path = this.event()?.heroPhotoPath;
+    return path ? mediaUrl(path) : null;
+  });
+
+  readonly myFirstName = computed(() => firstName(this.auth.member()?.fullName));
+
+  private readonly myFamily = computed(
+    () => this.families().find((f) => f.id === this.auth.family()?.id) ?? null,
+  );
+  readonly me = computed(
+    () => this.myFamily()?.members.find((m) => m.id === this.auth.member()?.id) ?? null,
+  );
+  readonly pendingAtHome = computed(() =>
+    (this.myFamily()?.members ?? []).filter(
+      (m) => m.rsvpStatus === 'PENDING' && m.id !== this.auth.member()?.id,
+    ),
+  );
+  readonly pendingAtHomeNames = computed(() =>
+    joinNames(this.pendingAtHome().map((m) => firstName(m.fullName))),
+  );
+
+  /** Lo que llevo yo o mi casa, juntando la lista de compras y los juegos. */
+  readonly myThings = computed(() => {
+    const memberId = this.auth.member()?.id;
+    const familyId = this.auth.family()?.id;
+    const isMine = (assignedMember: string | null, assignedFamily: string | null) =>
+      assignedMember === memberId || (!assignedMember && assignedFamily === familyId);
+
+    const fromList = this.shopping()
+      .filter((i) => i.status === 'CLAIMED' && isMine(i.claimedByMemberId, i.claimedByFamilyId))
+      .map((i) => i.title);
+    const fromGames = this.activities()
+      .flatMap((a) => a.requirements)
+      .filter((r) => r.status === 'CLAIMED' && isMine(r.assignedMemberId, r.assignedFamilyId))
+      .map((r) => r.itemName);
+
+    return [...fromList, ...fromGames];
+  });
+
+  readonly myThingsText = computed(() => {
+    const things = this.myThings().map((t) => t.charAt(0).toLowerCase() + t.slice(1));
+    if (things.length <= 3) return joinNames(things);
+    return `${things.slice(0, 2).join(', ')} y ${things.length - 2} cosas más`;
+  });
+
+  readonly freeThings = computed(
+    () =>
+      this.shopping().filter((i) => i.status === 'PENDING').length +
+      this.activities()
+        .flatMap((a) => a.requirements)
+        .filter((r) => r.status === 'PENDING').length,
+  );
+
+  readonly receiverName = computed(() => cleanName(this.santa()?.myAssignment?.receiverName));
+
+  readonly moneyText = computed(() => {
+    const familyId = this.auth.family()?.id;
+    const settlements = this.expenses()?.summary.settlements ?? [];
+    const owes = settlements.filter((s) => s.fromFamilyId === familyId);
+    const receives = settlements.filter((s) => s.toFamilyId === familyId);
+    const total = (list: typeof settlements) => list.reduce((sum, s) => sum + s.amount, 0);
+
+    if (owes.length === 1) {
+      return `Tu casa le debe ${formatMoney(owes[0].amount)} a ${owes[0].toFamilyAlias}`;
+    }
+    if (owes.length > 1) return `A tu casa le toca poner ${formatMoney(total(owes))}`;
+    if (receives.length > 0) return `A tu casa le deben ${formatMoney(total(receives))}`;
+    return '';
+  });
+
+  readonly attendanceText = computed(() => {
+    const everyone = this.families().flatMap((f) => f.members);
+    const going = everyone.filter((m) => m.rsvpStatus === 'CONFIRMED').length;
+    const waiting = everyone.filter((m) => m.rsvpStatus === 'PENDING').length;
+
+    const goingText =
+      going === 0
+        ? 'Todavía nadie confirma'
+        : going === 1
+          ? 'Ya confirmó 1 persona'
+          : `Ya confirmaron ${going} personas`;
+    if (waiting === 0) return `${goingText}.`;
+    return `${goingText} y ${waiting === 1 ? 'falta 1' : `faltan ${waiting}`} por contestar.`;
+  });
+
+  readonly familyAttendance = computed(() =>
+    this.families().map((family) => {
+      const going = family.members.filter((m) => m.rsvpStatus === 'CONFIRMED');
+      const waiting = family.members.filter((m) => m.rsvpStatus === 'PENDING');
+      let detail: string;
+
+      if (going.length > 0) {
+        const names = joinNames(going.map((m) => firstName(m.fullName)));
+        detail = `${going.length === 1 ? 'Va' : 'Van'} ${names}`;
+      } else if (waiting.length > 0) {
+        detail = 'Todavía no contestan';
+      } else {
+        detail = 'Esta vez no van';
+      }
+      return { ...family, detail };
+    }),
+  );
+
+  readonly latestPhotos = computed(() => this.photos().slice(0, 3));
+
+  authorName(note: Announcement): string {
+    return cleanName(note.authorName) || 'La familia';
+  }
 
   async ngOnInit(): Promise<void> {
-    await this.loadData();
-    this.updateCountdown();
-    const timer = setInterval(() => this.updateCountdown(), 1000);
-    this.destroyRef.onDestroy(() => clearInterval(timer));
+    await this.load();
   }
 
-  async loadData(): Promise<void> {
-    const [ev, sum, ann] = await Promise.all([
-      this.api.getEvent(),
-      this.api.getSummary(),
-      this.api.getAnnouncements(),
-    ]);
-    this.event.set(ev);
-    this.summary.set(sum);
-    this.announcements.set(ann);
-  }
-
-  private updateCountdown(): void {
-    const target = this.event()?.eventDate
-      ? new Date(this.event()!.eventDate).getTime()
-      : new Date('2026-12-24T20:00:00-06:00').getTime();
-    const diff = Math.max(0, target - Date.now());
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-    const mins = Math.floor((diff / (1000 * 60)) % 60);
-    const secs = Math.floor((diff / 1000) % 60);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    this.countdown.set([
-      { label: 'Días', value: pad(days) },
-      { label: 'Horas', value: pad(hours) },
-      { label: 'Min', value: pad(mins) },
-      { label: 'Seg', value: pad(secs) },
-    ]);
-  }
-
-  async postAnnouncement(): Promise<void> {
-    if (!this.newTitle().trim() || !this.newBody().trim()) return;
-    this.posting.set(true);
+  async load(): Promise<void> {
+    this.loadError.set('');
     try {
+      const [event, families] = await Promise.all([this.api.getEvent(), this.api.getFamilies()]);
+      this.families.set(families);
+      this.event.set(event);
+    } catch (error) {
+      this.loadError.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
+      return;
+    }
+
+    // Lo demás llega después; si algo falla, el resto de la pantalla sigue funcionando.
+    const [shopping, activities, santa, expenses, announcements, photos] = await Promise.allSettled([
+      this.api.getShopping(),
+      this.api.getActivities(),
+      this.api.getSecretSanta(),
+      this.api.getExpenses(),
+      this.api.getAnnouncements(),
+      this.api.getPhotos(),
+    ]);
+    if (shopping.status === 'fulfilled') this.shopping.set(shopping.value);
+    if (activities.status === 'fulfilled') this.activities.set(activities.value);
+    if (santa.status === 'fulfilled') this.santa.set(santa.value);
+    if (expenses.status === 'fulfilled') this.expenses.set(expenses.value);
+    if (announcements.status === 'fulfilled') this.announcements.set(announcements.value);
+    if (photos.status === 'fulfilled') this.photos.set(photos.value);
+  }
+
+  async answer(status: RsvpStatus): Promise<void> {
+    const memberId = this.auth.member()?.id;
+    if (!memberId) return;
+
+    this.saving.set(true);
+    await this.feedback.run(
+      async () => {
+        await this.api.updateMember(memberId, { rsvpStatus: status });
+        this.auth.updateMemberLocally({ rsvpStatus: status });
+        this.families.set(await this.api.getFamilies());
+      },
+      status === 'CONFIRMED' ? 'Qué gusto, te esperamos' : 'Anotado. Te vamos a extrañar',
+    );
+    this.saving.set(false);
+  }
+
+  async publish(): Promise<void> {
+    this.saving.set(true);
+    const published = await this.feedback.run(async () => {
       await this.api.createAnnouncement({
-        title: this.newTitle().trim(),
-        body: this.newBody().trim(),
-        emoji: this.newEmoji().trim() || '📢',
-        pinned: this.newPinned(),
+        title: this.noteTitle().trim(),
+        body: this.noteBody().trim(),
       });
-      this.newTitle.set('');
-      this.newBody.set('');
-      this.newPinned.set(false);
-      this.showForm.set(false);
       this.announcements.set(await this.api.getAnnouncements());
-    } finally {
-      this.posting.set(false);
+    }, 'Aviso publicado');
+    this.saving.set(false);
+
+    if (published) {
+      this.noteTitle.set('');
+      this.noteBody.set('');
+      this.composing.set(false);
     }
   }
 
-  async deleteAnnouncement(id: string): Promise<void> {
-    await this.api.deleteAnnouncement(id);
-    this.announcements.set(await this.api.getAnnouncements());
+  async removeAnnouncement(note: Announcement): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: 'Borrar aviso',
+      message: `"${note.title}" dejará de verse para toda la familia.`,
+      confirmLabel: 'Sí, borrarlo',
+    });
+    if (!accepted) return;
+
+    await this.feedback.run(async () => {
+      await this.api.deleteAnnouncement(note.id);
+      this.announcements.set(await this.api.getAnnouncements());
+    }, 'Aviso borrado');
   }
 }

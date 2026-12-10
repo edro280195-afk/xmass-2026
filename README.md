@@ -1,59 +1,84 @@
-# Xmass2026
+# Navidad 2026
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.10.
+La app de la familia para organizar la Nochebuena: cuándo y dónde, quién va y qué le toca a cada quien.
 
-## Development server
+- Web: Angular 21 + Tailwind CSS 4 (este repositorio).
+- API: NestJS + Drizzle + PostgreSQL en Neon (repositorio `xmass-api`).
 
-To start a local development server, run:
+Objetivo y estado en [AVANCES.md](./AVANCES.md). Reglas de diseño en [DESIGN_RULES.md](./DESIGN_RULES.md).
 
-```bash
-ng serve
+## Correrla en tu computadora
+
+En una terminal, la API:
+
+```powershell
+cd C:\Codigos\xmass\xmass-api
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```powershell
+npm run db:migrate
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
+```powershell
+npm run start:dev
 ```
 
-## Building
+En otra terminal, la web:
 
-To build the project run:
-
-```bash
-ng build
+```powershell
+cd C:\Codigos\xmass\xmass-2026
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
+```powershell
+npm start
 ```
 
-## Running end-to-end tests
+Para entrar se necesita el código de invitación. Este comando (en `xmass-api`) muestra el código y el enlace:
 
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
+```powershell
+npm run invitacion
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+## Publicarla
 
-## Additional Resources
+### 1. La API (Render, Railway o cualquier hosting de Node 22)
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+| Ajuste | Valor |
+| :--- | :--- |
+| Comando de compilación | `npm install --include=dev && npm run build` |
+| Comando de arranque | `npm run start:prod` |
+
+Variables de entorno (se escriben en el panel del hosting, nunca en Git):
+
+| Variable | Qué poner |
+| :--- | :--- |
+| `DATABASE_URL` | La cadena de conexión de Neon |
+| `JWT_SECRET` | Un texto nuevo, largo y al azar. Sin él la API no arranca en producción |
+| `NODE_ENV` | `production` |
+| `FRONTEND_URL` | La dirección pública de la web, por ejemplo `https://navidad.vercel.app` |
+| `TRUST_PROXY_HOPS` | `2` |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` | Opcionales. La dirección de regreso es `https://TU-API/api/playlist/spotify/callback` y también hay que registrarla en Spotify |
+
+### 2. La web (Vercel)
+
+1. En [vercel.json](./vercel.json) cambia `CAMBIA-ESTO-POR-TU-API.onrender.com` por la dirección real de tu API.
+2. Sube el repositorio e impórtalo en Vercel. No hay que configurar nada más.
+
+Si usas otro hosting, define `SITE_URL` con la dirección pública antes de compilar para que WhatsApp muestre la imagen de la invitación, y redirige `/api/*` hacia la API.
+
+### 3. Antes de mandar la invitación
+
+Entra con tu enlace (`https://tu-web/?invitacion=CODIGO`) y revisa:
+
+- [ ] La dirección real y la hora, en **Más → Organizador → La fiesta**.
+- [ ] El plan de la noche.
+- [ ] Una foto de la familia como portada: súbela en **Fotos** y toca **Usar de portada**.
+- [ ] Que tu PIN no sea uno fácil de adivinar.
+
+Después, en **Organizador → Invitar**, toca **Mandar por WhatsApp**.
+
+## Pruebas
+
+```powershell
+npm test
+```

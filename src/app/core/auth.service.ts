@@ -1,22 +1,40 @@
-import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { FamilyGroup, Member } from './models';
+import { getInviteCode } from './invite';
+import { FamilyProfile, Member } from './models';
 
 const TOKEN_KEY = 'xmass2026_token';
 const LOCAL_ONBOARDING_KEY = 'xmass2026_onboarding_seen';
 
+interface SessionResponse {
+  token: string;
+  pinJustCreated: boolean;
+  member: Member;
+  family: FamilyProfile;
+}
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  if (!req.url.startsWith(environment.apiUrl)) return next(req);
+
+  const auth = inject(AuthService);
+  const isAuthRoute = req.url.startsWith(`${environment.apiUrl}/auth/`);
   const token = localStorage.getItem(TOKEN_KEY);
-  if (token && req.url.startsWith(environment.apiUrl)) {
-    const cloned = req.clone({
-      setHeaders: { Authorization: `Bearer ${token}` },
-    });
-    return next(cloned);
-  }
-  return next(req);
+  const inviteCode = getInviteCode();
+
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (inviteCode && isAuthRoute) headers['x-invite-code'] = inviteCode;
+
+  return next(req.clone({ setHeaders: headers })).pipe(
+    catchError((error: HttpErrorResponse) => {
+      // Sesión vencida o integrante eliminado: de vuelta a la pantalla de acceso.
+      if (error.status === 401 && token && !isAuthRoute) auth.logout();
+      return throwError(() => error);
+    }),
+  );
 };
 
 @Injectable({ providedIn: 'root' })
@@ -25,7 +43,7 @@ export class AuthService {
   private readonly router = inject(Router);
 
   readonly member = signal<Member | null>(null);
-  readonly family = signal<Omit<FamilyGroup, 'members'> | null>(null);
+  readonly family = signal<FamilyProfile | null>(null);
   readonly initialized = signal(false);
 
   readonly isAuthenticated = computed(() => Boolean(this.member()));
@@ -40,70 +58,77 @@ export class AuthService {
   }
 
   async restoreSession(): Promise<void> {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) {
+    if (!localStorage.getItem(TOKEN_KEY)) {
       this.initialized.set(true);
       return;
     }
     try {
       const res = await firstValueFrom(
-        this.http.get<{ member: Member; family: Omit<FamilyGroup, 'members'> | null }>(
+        this.http.get<{ member: Member; family: FamilyProfile | null }>(
           `${environment.apiUrl}/auth/me`,
         ),
       );
       this.member.set(res.member);
       this.family.set(res.family);
-    } catch {
-      localStorage.removeItem(TOKEN_KEY);
+      this.initialized.set(true);
+    } catch (error) {
+      // Si solo falló el internet, se conserva la sesión para el siguiente intento.
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        this.initialized.set(true);
+      }
       this.member.set(null);
       this.family.set(null);
-    } finally {
-      this.initialized.set(true);
     }
   }
 
-  async login(
-    memberId: string,
-    pin: string,
-  ): Promise<{ pinJustCreated: boolean; onboardingSeen: boolean }> {
+  async registerFamily(payload: {
+    name: string;
+    alias: string;
+    avatarEmoji: string;
+    accentColor: string;
+    pin: string;
+    members: Array<{ fullName: string; isAdult: boolean }>;
+    selectedMemberIndex: number;
+  }): Promise<void> {
     const res = await firstValueFrom(
-      this.http.post<{
-        token: string;
-        pinJustCreated: boolean;
-        member: Member;
-        family: Omit<FamilyGroup, 'members'>;
-      }>(`${environment.apiUrl}/auth/login`, { memberId, pin }),
+      this.http.post<SessionResponse>(`${environment.apiUrl}/auth/register-family`, payload),
     );
-    localStorage.setItem(TOKEN_KEY, res.token);
-    this.member.set(res.member);
-    this.family.set(res.family);
-    this.initialized.set(true);
-    return {
-      pinJustCreated: res.pinJustCreated,
-      onboardingSeen: Boolean(res.member.onboardingSeen),
-    };
+    this.startSession(res);
+    this.markLocalOnboardingSeen();
+  }
+
+  async login(memberId: string, pin: string): Promise<{ pinJustCreated: boolean }> {
+    const res = await firstValueFrom(
+      this.http.post<SessionResponse>(`${environment.apiUrl}/auth/login`, { memberId, pin }),
+    );
+    this.startSession(res);
+    return { pinJustCreated: res.pinJustCreated };
   }
 
   async markOnboardingSeen(): Promise<void> {
     this.markLocalOnboardingSeen();
     const current = this.member();
-    if (current) {
-      this.member.set({ ...current, onboardingSeen: true });
-      try {
-        await firstValueFrom(
-          this.http.patch(`${environment.apiUrl}/auth/onboarding`, { seen: true }),
-        );
-      } catch {
-        // non-blocking
-      }
+    if (!current || current.onboardingSeen) return;
+
+    this.member.set({ ...current, onboardingSeen: true });
+    try {
+      await firstValueFrom(
+        this.http.patch(`${environment.apiUrl}/auth/onboarding`, { seen: true }),
+      );
+    } catch {
+      // No es crítico: en este dispositivo ya quedó marcado.
     }
   }
 
-  updateFamilyAliasLocally(alias: string, avatarEmoji: string, accentColor: string): void {
+  updateMemberLocally(changes: Partial<Member>): void {
+    const current = this.member();
+    if (current) this.member.set({ ...current, ...changes });
+  }
+
+  updateFamilyLocally(changes: Partial<FamilyProfile>): void {
     const current = this.family();
-    if (current) {
-      this.family.set({ ...current, alias, avatarEmoji, accentColor });
-    }
+    if (current) this.family.set({ ...current, ...changes });
   }
 
   logout(): void {
@@ -111,5 +136,12 @@ export class AuthService {
     this.member.set(null);
     this.family.set(null);
     void this.router.navigate(['/login']);
+  }
+
+  private startSession(res: SessionResponse): void {
+    localStorage.setItem(TOKEN_KEY, res.token);
+    this.member.set(res.member);
+    this.family.set(res.family);
+    this.initialized.set(true);
   }
 }

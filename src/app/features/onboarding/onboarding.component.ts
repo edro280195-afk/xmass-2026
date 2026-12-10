@@ -1,236 +1,215 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
+import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { eventDateLabels } from '../../core/format';
+import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
+import { FrostTrailComponent } from '../../shared/frost-trail.component';
+import { GiftBoxComponent } from '../../shared/gift-box.component';
+import { IconComponent } from '../../shared/icon.component';
+import { WinterSceneComponent } from '../../shared/winter-scene.component';
 
-interface OnboardingSlide {
-  badge: string;
-  emoji: string;
+type Direction = 'next' | 'prev';
+
+interface Slide {
   title: string;
-  subtitle: string;
-  highlights: Array<{ icon: string; text: string }>;
-  accent: string;
+  text: string;
+  art: 'night' | 'families' | 'gift';
+}
+
+interface FloatingFamily {
+  emblem: string;
+  color: string;
+  size: 'md' | 'lg' | 'xl';
+  position: string;
+  delay: string;
 }
 
 @Component({
   selector: 'app-onboarding',
-  standalone: true,
+  imports: [
+    FamilyAvatarComponent,
+    FrostTrailComponent,
+    GiftBoxComponent,
+    IconComponent,
+    WinterSceneComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.arrowright)': 'go("next")',
+    '(document:keydown.arrowleft)': 'go("prev")',
+  },
   template: `
     <div
-      class="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-8 sm:px-6"
+      class="relative z-10 mx-auto flex h-dvh w-full max-w-xl touch-pan-y flex-col overflow-hidden"
+      (touchstart)="onTouchStart($event)"
+      (touchend)="onTouchEnd($event)"
     >
-      <div class="w-full max-w-2xl">
-        <!-- Top bar -->
-        <div class="mb-6 flex items-center justify-between">
-          <div class="flex items-center gap-2 text-amber-200/90">
-            <span class="text-xl">🎄</span>
-            <span class="font-display text-lg font-bold tracking-wide">Navidad 2026</span>
+      <div class="flex justify-end px-5 pt-[calc(env(safe-area-inset-top)+4rem)]">
+        <button type="button" class="link relative z-40" (click)="finish()">Saltar</button>
+      </div>
+
+      <div class="relative flex min-h-0 flex-1 flex-col px-6">
+        <app-frost-trail />
+        <div class="flex min-h-0 flex-1 flex-col" [class]="motion()">
+          <div class="relative min-h-0 flex-1">
+            @switch (slide().art) {
+              @case ('night') {
+                <app-winter-scene class="absolute inset-y-0 -right-6 -left-6 [mask-image:linear-gradient(to_bottom,transparent,black_18%,black_80%,transparent)]" />
+              }
+              @case ('families') {
+                <div class="absolute inset-0 mx-auto max-w-sm">
+                  @for (family of families; track $index) {
+                    <div class="animate-float absolute" [class]="family.position" [style.animation-delay]="family.delay">
+                      <app-family-avatar [emblem]="family.emblem" [color]="family.color" [size]="family.size" />
+                    </div>
+                  }
+                </div>
+              }
+              @case ('gift') {
+                <app-gift-box class="animate-float absolute inset-0 mx-auto max-w-xs py-3" />
+              }
+            }
           </div>
-          <button
-            type="button"
-            (click)="finish()"
-            class="cursor-pointer rounded-full border border-amber-200/20 bg-white/5 px-4 py-1.5 text-xs font-medium text-amber-100/80 transition hover:bg-white/10 hover:text-white"
-          >
-            Saltar bienvenida
-          </button>
+
+          <div class="shrink-0 pt-4" aria-live="polite">
+            <h1 class="title !text-[2.75rem]">{{ slide().title }}</h1>
+            <p class="lede mt-3 min-h-[5rem]">{{ slide().text }}</p>
+          </div>
+        </div>
+      </div>
+
+      <footer class="relative z-40 shrink-0 px-6 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+        <div class="mb-3 flex justify-center">
+          @for (item of slides(); track $index) {
+            <button
+              type="button"
+              class="grid h-11 place-items-center px-1.5"
+              [attr.aria-label]="'Pantalla ' + ($index + 1) + ' de ' + slides().length"
+              [attr.aria-current]="$index === index() ? 'step' : null"
+              (click)="goTo($index)"
+            >
+              <span
+                class="block h-2 rounded-full transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                [class]="$index === index() ? 'w-8 bg-snow' : 'w-2 bg-glacier-200/35'"
+              ></span>
+            </button>
+          }
         </div>
 
-        <!-- Animated Slide Card -->
-        @if (activeSlide(); as slide) {
-          <div
-            class="festive-card animate-slide-in relative overflow-hidden rounded-3xl p-6 sm:p-10"
-            [attr.data-slide]="currentIndex()"
-          >
-            <!-- Soft ambient glow -->
-            <div
-              class="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl transition-colors duration-700"
-              [style.background]="slide.accent"
-            ></div>
-
-            <div class="relative z-10">
-              <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <span
-                  class="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/15 px-3.5 py-1 text-xs font-semibold tracking-wider text-amber-200 uppercase"
-                >
-                  {{ slide.badge }}
-                </span>
-                <span class="text-xs font-medium text-emerald-200/70">
-                  {{ currentIndex() + 1 }} / {{ slides.length }}
-                </span>
-              </div>
-
-              <!-- Floating Christmas emblem -->
-              <div class="mb-6 flex justify-center">
-                <div
-                  class="animate-float flex h-24 w-24 items-center justify-center rounded-3xl border border-amber-200/25 bg-gradient-to-br from-white/15 to-white/5 text-5xl shadow-2xl"
-                >
-                  {{ slide.emoji }}
-                </div>
-              </div>
-
-              <h1
-                class="font-display mb-3 text-center text-3xl leading-tight font-bold text-amber-50 sm:text-4xl"
-              >
-                {{ slide.title }}
-              </h1>
-              <p class="mx-auto mb-7 max-w-xl text-center text-sm leading-relaxed text-emerald-100/85 sm:text-base">
-                {{ slide.subtitle }}
-              </p>
-
-              <!-- Feature pills -->
-              <div class="mb-8 grid gap-3 sm:grid-cols-2">
-                @for (item of slide.highlights; track item.text) {
-                  <div
-                    class="flex items-start gap-3 rounded-2xl border border-white/10 bg-black/20 p-3.5 transition hover:border-amber-300/30"
-                  >
-                    <span class="mt-0.5 text-xl">{{ item.icon }}</span>
-                    <span class="text-sm leading-snug text-amber-50/90">{{ item.text }}</span>
-                  </div>
-                }
-              </div>
-
-              <!-- Progress dots -->
-              <div class="mb-6 flex items-center justify-center gap-2">
-                @for (s of slides; track s.title; let i = $index) {
-                  <button
-                    type="button"
-                    (click)="goTo(i)"
-                    [attr.aria-label]="'Ir al slide ' + (i + 1)"
-                    class="h-2.5 cursor-pointer rounded-full transition-all duration-300"
-                    [class]="
-                      i === currentIndex()
-                        ? 'w-9 bg-gradient-to-r from-amber-300 to-red-500'
-                        : 'w-2.5 bg-white/25 hover:bg-white/45'
-                    "
-                  ></button>
-                }
-              </div>
-
-              <!-- Controls -->
-              <div class="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  (click)="prev()"
-                  [disabled]="currentIndex() === 0"
-                  class="cursor-pointer rounded-2xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-amber-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  ← Anterior
-                </button>
-
-                @if (!isLast()) {
-                  <button
-                    type="button"
-                    (click)="next()"
-                    class="cursor-pointer rounded-2xl bg-gradient-to-r from-red-600 via-red-500 to-amber-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-red-900/40 transition hover:brightness-110 active:scale-98"
-                  >
-                    Siguiente →
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    (click)="finish()"
-                    class="cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-400 px-7 py-3 text-sm font-extrabold text-emerald-950 shadow-lg shadow-emerald-900/40 transition hover:brightness-110 active:scale-98"
-                  >
-                    🎄 ¡Empezar a organizar!
-                  </button>
-                }
-              </div>
-            </div>
-          </div>
-        }
-      </div>
+        <div class="flex gap-3">
+          @if (index() > 0) {
+            <button type="button" class="btn btn-secondary !w-[3.25rem] !px-0" aria-label="Anterior" (click)="go('prev')">
+              <app-icon name="back" />
+            </button>
+          }
+          <button type="button" class="btn btn-primary flex-1" (click)="isLast() ? finish() : go('next')">
+            {{ isLast() ? 'Vamos' : 'Siguiente' }}
+          </button>
+        </div>
+      </footer>
     </div>
   `,
 })
-export class OnboardingComponent {
+export class OnboardingComponent implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly trail = viewChild(FrostTrailComponent);
 
-  readonly slides: OnboardingSlide[] = [
+  private readonly dateText = signal('El 24 de diciembre');
+  private touchX = 0;
+  private touchY = 0;
+  private moving = false;
+
+  readonly index = signal(0);
+  readonly motion = signal('animate-frost-in-right');
+
+  readonly slides = computed<Slide[]>(() => [
     {
-      badge: 'Fase 0 · Bienvenida',
-      emoji: '🎄',
-      title: '¡Bienvenidos a Navidad 2026!',
-      subtitle:
-        'Este 24 de diciembre nos organizamos en equipo para que nadie cargue con todo el estrés y todos disfrutemos desde la planeación.',
-      highlights: [
-        { icon: '🤝', text: 'Cada quien aporta un granito de arena a su ritmo.' },
-        { icon: '✨', text: 'Fases independientes: ninguna te bloquea para usar otra.' },
-        { icon: '📱', text: 'Todo en un solo lugar, sin mensajes perdidos en el chat.' },
-        { icon: '🎅', text: 'Diseñado para toda la familia, fácil y en segundos.' },
-      ],
-      accent: 'rgba(220, 38, 38, 0.35)',
+      art: 'night',
+      title: 'Nochebuena en familia',
+      text: `${this.dateText()} nos juntamos todos. Aquí nos ponemos de acuerdo para que salga redonda.`,
     },
     {
-      badge: 'Equipos Familiares',
-      emoji: '🧝',
-      title: 'Cada familia es un equipo con alias',
-      subtitle:
-        'Olvídate de registros eternos o contraseñas complicadas. Aquí entras con tu familia y un apodo navideño divertidísimo.',
-      highlights: [
-        { icon: '🃏', text: 'Toca la tarjeta de tu familia (ej. Los Elfos Bailarines).' },
-        { icon: '🙋', text: 'Elige tu nombre de la lista de integrantes.' },
-        { icon: '🔐', text: 'Configura o ingresa tu PIN de 4 dígitos y ¡listo!' },
-        { icon: '🎲', text: 'Pueden generar alias graciosos o inventar el suyo propio.' },
-      ],
-      accent: 'rgba(245, 158, 11, 0.32)',
+      art: 'families',
+      title: 'Cada casa es un equipo',
+      text: 'Pónganse un apodo, digan quién va y aparten algo de la lista. Así nadie carga con todo.',
     },
     {
-      badge: 'Reunión · Compras · Actividades',
-      emoji: '🪅',
-      title: 'Todo claro: hora, compras y qué se ocupa',
-      subtitle:
-        'Para que nunca falte el hielo, el lazo de la piñata ni sepamos a qué hora llegar.',
-      highlights: [
-        { icon: '📅', text: 'Confirma asistencia (adultos y niños) y revisa el itinerario.' },
-        { icon: '🛒', text: 'Aparta platillos o compras como persona o como familia.' },
-        { icon: '🎯', text: 'Vota actividades y revisa su checklist exacto de materiales.' },
-        { icon: '📢', text: 'Avisos rápidos y cuenta regresiva al 24 de diciembre.' },
-      ],
-      accent: 'rgba(16, 185, 129, 0.32)',
+      art: 'gift',
+      title: 'Hay un regalo secreto',
+      text: 'Anota lo que te gustaría recibir y descubre, sin que nadie vea, a quién te toca consentir.',
     },
-    {
-      badge: 'Gastos · Intercambio · Spotify',
-      emoji: '🎁',
-      title: 'Cuentas claras, Amigo Secreto y Playlist',
-      subtitle:
-        'El toque final para que las cuentas salgan solitas y la música la elijamos entre todos.',
-      highlights: [
-        { icon: '💸', text: 'Todo gasto se suma y se divide equitativamente entre adultos.' },
-        { icon: '⚖️', text: 'Balance automático por familia para quedar a mano sin enredos.' },
-        { icon: '🎁', text: 'Intercambio con wishlist y sorteo que evita repetir familia.' },
-        { icon: '🎵', text: 'Busca canciones y agrégalas directo a la playlist de Spotify.' },
-      ],
-      accent: 'rgba(234, 88, 12, 0.32)',
-    },
+  ]);
+
+  readonly slide = computed(() => this.slides()[this.index()]);
+  readonly isLast = computed(() => this.index() === this.slides().length - 1);
+
+  readonly families: FloatingFamily[] = [
+    { emblem: 'crown', color: '#e11d38', size: 'xl', position: 'left-[34%] top-[30%]', delay: '0s' },
+    { emblem: 'pine', color: '#0f766e', size: 'lg', position: 'left-[6%] top-[14%]', delay: '-1.2s' },
+    { emblem: 'star', color: '#2563eb', size: 'lg', position: 'right-[8%] top-[10%]', delay: '-2.4s' },
+    { emblem: 'bell', color: '#0891b2', size: 'md', position: 'left-[14%] top-[62%]', delay: '-3.1s' },
+    { emblem: 'gift', color: '#be123c', size: 'lg', position: 'right-[12%] top-[58%]', delay: '-0.6s' },
+    { emblem: 'snowflake', color: '#0284c7', size: 'md', position: 'left-[46%] top-[4%]', delay: '-1.9s' },
+    { emblem: 'compass', color: '#4f46e5', size: 'md', position: 'left-[46%] top-[76%]', delay: '-2.8s' },
   ];
 
-  readonly currentIndex = signal(0);
-  readonly activeSlide = computed(() => this.slides[this.currentIndex()]);
-  readonly isLast = computed(() => this.currentIndex() === this.slides.length - 1);
-
-  next(): void {
-    if (this.currentIndex() < this.slides.length - 1) {
-      this.currentIndex.update((i) => i + 1);
+  async ngOnInit(): Promise<void> {
+    if (!this.auth.initialized()) await this.auth.restoreSession();
+    try {
+      const event = await this.api.getPublicEvent();
+      const labels = eventDateLabels(event.eventDate);
+      this.dateText.set(`El ${labels.short}`);
+    } catch {
+      // Se queda el texto por defecto.
     }
   }
 
-  prev(): void {
-    if (this.currentIndex() > 0) {
-      this.currentIndex.update((i) => i - 1);
-    }
+  go(direction: Direction): void {
+    this.goTo(this.index() + (direction === 'next' ? 1 : -1));
   }
 
-  goTo(idx: number): void {
-    this.currentIndex.set(idx);
+  goTo(target: number): void {
+    if (this.moving || target === this.index() || target < 0 || target >= this.slides().length) {
+      return;
+    }
+    const direction: Direction = target > this.index() ? 'next' : 'prev';
+    this.moving = true;
+    this.motion.set(direction === 'next' ? 'animate-frost-out-left' : 'animate-frost-out-right');
+    this.trail()?.burst(direction);
+
+    setTimeout(() => {
+      this.index.set(target);
+      this.motion.set(direction === 'next' ? 'animate-frost-in-right' : 'animate-frost-in-left');
+      this.moving = false;
+    }, 230);
+  }
+
+  onTouchStart(event: TouchEvent): void {
+    this.touchX = event.changedTouches[0].clientX;
+    this.touchY = event.changedTouches[0].clientY;
+  }
+
+  onTouchEnd(event: TouchEvent): void {
+    const dx = event.changedTouches[0].clientX - this.touchX;
+    const dy = event.changedTouches[0].clientY - this.touchY;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
+      this.go(dx < 0 ? 'next' : 'prev');
+    }
   }
 
   async finish(): Promise<void> {
     await this.auth.markOnboardingSeen();
-    if (this.auth.isAuthenticated()) {
-      await this.router.navigate(['/']);
-    } else {
-      await this.router.navigate(['/login']);
-    }
+    await this.router.navigate([this.auth.isAuthenticated() ? '/' : '/login']);
   }
 }

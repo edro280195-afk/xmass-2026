@@ -1,282 +1,240 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { EventConfig, FamilyGroup, Member } from '../../core/models';
+import { FeedbackService } from '../../core/feedback.service';
+import {
+  cleanName,
+  errorMessage,
+  eventDateLabels,
+  firstName,
+  formatClock,
+  joinNames,
+  placeInfo,
+} from '../../core/format';
+import { EventConfig, FamilyGroup, Member, RsvpStatus } from '../../core/models';
+import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
+import { IconComponent } from '../../shared/icon.component';
+
+interface RsvpOption {
+  value: RsvpStatus;
+  label: string;
+}
 
 @Component({
   selector: 'app-reunion',
-  standalone: true,
-  imports: [DatePipe],
+  imports: [FamilyAvatarComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span class="text-xs font-bold tracking-wider text-emerald-300 uppercase">Fase 1</span>
-          <h1 class="font-display text-3xl font-bold text-amber-50">
-            📅 Reunión, Horario y Asistencia
-          </h1>
+    <div class="page">
+      @if (loadError()) {
+        <h1 class="title">La noche</h1>
+        <p class="lede mt-3">{{ loadError() }}</p>
+        <button type="button" class="btn btn-primary mt-6 w-full" (click)="load()">Intentar de nuevo</button>
+      } @else if (!event()) {
+        <div class="space-y-4" aria-label="Cargando">
+          <div class="skeleton h-12 w-3/4"></div>
+          <div class="skeleton h-24"></div>
+          <div class="skeleton h-48"></div>
         </div>
-      </div>
-
-      <!-- Event Location + Stats -->
-      <div class="grid gap-4 lg:grid-cols-3">
-        <div class="festive-card rounded-3xl p-6 lg:col-span-2">
-          <div class="mb-4 flex items-center gap-3">
-            <span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600/30 text-2xl">
-              📍
-            </span>
-            <div>
-              <h2 class="font-display text-xl font-bold text-amber-50">
-                {{ event()?.locationName || 'Por confirmar' }}
-              </h2>
-              <p class="text-xs text-emerald-100/75">
-                {{ event()?.eventDate | date: "EEEE d 'de' MMMM yyyy · h:mm a" }}
-              </p>
-            </div>
-          </div>
-
-          @if (event()?.locationAddress) {
-            <p class="mb-4 rounded-2xl border border-white/10 bg-black/20 p-3.5 text-sm text-amber-50/90">
-              {{ event()?.locationAddress }}
-            </p>
-          }
-
-          <div class="flex flex-wrap gap-2.5">
-            @if (event()?.mapsUrl) {
-              <a
-                [href]="event()!.mapsUrl"
-                target="_blank"
-                rel="noopener"
-                class="inline-flex items-center gap-2 rounded-xl bg-emerald-500/25 px-4 py-2.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/35"
-              >
-                🗺️ Abrir en Google Maps
+      } @else if (event(); as ev) {
+        <h1 class="title rise">La noche del {{ dayNumber() }}</h1>
+        <p class="lede rise mt-3" style="--i: 1">
+          {{ date()!.weekdayAndDay }} {{ date()!.month }} a las {{ date()!.time }}, en
+          <strong class="text-snow">{{ place()!.name }}</strong>.
+        </p>
+        @if (place()!.address) {
+          <p class="meta mt-1">{{ place()!.address }}</p>
+        }
+        @if (place()!.mapsUrl || place()!.wazeUrl) {
+          <div class="rise mt-4 flex gap-2.5" style="--i: 2">
+            @if (place()!.mapsUrl; as maps) {
+              <a class="btn btn-secondary flex-1" [href]="maps" target="_blank" rel="noopener">
+                <app-icon name="navigate" />
+                Cómo llegar
               </a>
             }
-            @if (event()?.wazeUrl) {
-              <a
-                [href]="event()!.wazeUrl"
-                target="_blank"
-                rel="noopener"
-                class="inline-flex items-center gap-2 rounded-xl bg-sky-500/25 px-4 py-2.5 text-xs font-bold text-sky-100 transition hover:bg-sky-500/35"
-              >
-                🚗 Abrir en Waze
-              </a>
+            @if (place()!.wazeUrl; as waze) {
+              <a class="btn btn-secondary flex-1" [href]="waze" target="_blank" rel="noopener">Waze</a>
             }
           </div>
-        </div>
+        }
 
-        <!-- Attendance totals -->
-        <div class="festive-card-warm rounded-3xl p-6">
-          <h3 class="text-xs font-bold tracking-wider text-amber-200 uppercase">
-            Resumen de Asistencia
-          </h3>
-          <div class="mt-4 grid grid-cols-2 gap-3">
-            <div class="rounded-2xl bg-black/30 p-3 text-center">
-              <div class="font-display text-3xl font-extrabold text-emerald-300">
-                {{ stats().confirmedAdults }}
-              </div>
-              <div class="text-xs text-emerald-100/80">🧑 Adultos</div>
-            </div>
-            <div class="rounded-2xl bg-black/30 p-3 text-center">
-              <div class="font-display text-3xl font-extrabold text-amber-300">
-                {{ stats().confirmedKids }}
-              </div>
-              <div class="text-xs text-amber-100/80">🧒 Niños</div>
-            </div>
-            <div class="rounded-2xl bg-black/30 p-3 text-center">
-              <div class="font-display text-2xl font-bold text-white/80">
-                {{ stats().pending }}
-              </div>
-              <div class="text-xs text-white/60">⏳ Por confirmar</div>
-            </div>
-            <div class="rounded-2xl bg-black/30 p-3 text-center">
-              <div class="font-display text-2xl font-bold text-red-300">
-                {{ stats().declined }}
-              </div>
-              <div class="text-xs text-red-200/70">❌ No asisten</div>
-            </div>
-          </div>
-          <p class="mt-3 text-[11px] text-amber-100/80">
-            💡 Los <strong>{{ stats().confirmedAdults }} adultos confirmados</strong> se usan
-            automáticamente para dividir los gastos compartidos.
-          </p>
-        </div>
-      </div>
-
-      <!-- My Family RSVP -->
-      @if (myFamily(); as fam) {
-        <section class="festive-card rounded-3xl p-6">
-          <div class="mb-4">
-            <h2 class="font-display text-xl font-bold text-amber-50">
-              {{ fam.avatarEmoji }} Confirma la asistencia de tu familia ({{ fam.name }})
-            </h2>
-            <p class="text-xs text-emerald-100/75">
-              Puedes confirmar tu asistencia y la de los integrantes de tu equipo familiar.
-            </p>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            @for (m of fam.members; track m.id) {
-              <div
-                class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 p-4"
-              >
-                <div>
-                  <div class="font-bold text-amber-50">{{ m.fullName }}</div>
-                  <div class="text-xs text-emerald-200/70">
-                    {{ m.isAdult ? '🧑 Adulto' : '🧒 Niño / Menor' }}
+        @if (myFamily(); as mine) {
+          <section class="section rise" style="--i: 3" aria-labelledby="home-title">
+            <h2 id="home-title" class="heading">¿Quiénes van de tu casa?</h2>
+            <ul class="rows mt-2">
+              @for (person of mine.members; track person.id) {
+                <li class="py-4">
+                  <p class="mb-2.5 font-bold">
+                    {{ name(person) }}
+                    @if (!person.isAdult) {
+                      <span class="meta font-medium">(peque)</span>
+                    }
+                  </p>
+                  <div class="segmented" role="group" [attr.aria-label]="'Asistencia de ' + name(person)">
+                    @for (option of options; track option.value) {
+                      <button
+                        type="button"
+                        [attr.aria-pressed]="person.rsvpStatus === option.value"
+                        [disabled]="saving() === person.id"
+                        (click)="setStatus(person, option.value)"
+                      >
+                        {{ option.label }}
+                      </button>
+                    }
                   </div>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (ev.itinerary.length > 0) {
+          <section class="section" aria-labelledby="plan-title">
+            <h2 id="plan-title" class="heading">El plan</h2>
+            <ol class="mt-5">
+              @for (slot of ev.itinerary; track slot.id; let last = $last) {
+                <li class="grid grid-cols-[5.25rem_1.25rem_1fr] gap-x-2">
+                  <p class="font-display pt-px text-right font-bold whitespace-nowrap text-glacier-200">
+                    {{ clock(slot.time) }}
+                  </p>
+                  <div class="relative flex justify-center" aria-hidden="true">
+                    <span class="relative z-10 mt-2 h-2.5 w-2.5 rounded-full bg-snow shadow-[0_0_10px_rgba(186,230,253,0.95)]"></span>
+                    @if (!last) {
+                      <span class="absolute top-5 -bottom-1 w-px bg-glacier-200/25"></span>
+                    }
+                  </div>
+                  <div class="pb-7">
+                    <p class="leading-snug font-bold">{{ slot.title }}</p>
+                    @if (slot.description) {
+                      <p class="meta mt-1">{{ slot.description }}</p>
+                    }
+                  </div>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+
+        <section class="section !mt-6" aria-labelledby="all-title">
+          <h2 id="all-title" class="heading">Quién viene</h2>
+          <p class="lede mt-2">{{ totals() }}</p>
+          <ul class="rows mt-2">
+            @for (family of summaries(); track family.id) {
+              <li class="row !items-start">
+                <app-family-avatar [emblem]="family.avatarEmoji" [color]="family.accentColor" />
+                <div class="min-w-0 flex-1">
+                  <p class="font-bold">{{ family.alias }}</p>
+                  <p class="meta">{{ family.name }}</p>
+                  @if (family.going) {
+                    <p class="mt-1.5 text-sm">Van {{ family.going }}</p>
+                  }
+                  @if (family.waiting) {
+                    <p class="meta mt-1">Falta saber de {{ family.waiting }}</p>
+                  }
+                  @if (family.absent) {
+                    <p class="meta mt-1">No van {{ family.absent }}</p>
+                  }
                 </div>
-                <div class="flex gap-1.5">
-                  <button
-                    type="button"
-                    (click)="setRsvp(m, 'CONFIRMED')"
-                    class="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                    [class]="
-                      m.rsvpStatus === 'CONFIRMED'
-                        ? 'bg-emerald-500 text-emerald-950'
-                        : 'bg-white/10 text-emerald-100 hover:bg-emerald-500/30'
-                    "
-                  >
-                    ✅ Voy
-                  </button>
-                  <button
-                    type="button"
-                    (click)="setRsvp(m, 'PENDING')"
-                    class="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                    [class]="
-                      m.rsvpStatus === 'PENDING'
-                        ? 'bg-amber-400 text-amber-950'
-                        : 'bg-white/10 text-amber-100 hover:bg-amber-400/30'
-                    "
-                  >
-                    ⏳ Dudoso
-                  </button>
-                  <button
-                    type="button"
-                    (click)="setRsvp(m, 'DECLINED')"
-                    class="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                    [class]="
-                      m.rsvpStatus === 'DECLINED'
-                        ? 'bg-red-500 text-white'
-                        : 'bg-white/10 text-red-100 hover:bg-red-500/30'
-                    "
-                  >
-                    ❌ No
-                  </button>
-                </div>
-              </div>
+              </li>
             }
-          </div>
+          </ul>
         </section>
       }
-
-      <!-- Itinerary & All Families -->
-      <div class="grid gap-6 lg:grid-cols-2">
-        <!-- Itinerary -->
-        <section class="festive-card rounded-3xl p-6">
-          <h2 class="font-display mb-4 text-xl font-bold text-amber-50">
-            🕰️ Itinerario de la Nochebuena
-          </h2>
-          <div class="space-y-3">
-            @for (slot of event()?.itinerary || []; track slot.id) {
-              <div
-                class="flex items-start gap-3 rounded-2xl border border-white/10 bg-black/20 p-3.5"
-              >
-                <span
-                  class="rounded-xl bg-amber-400/20 px-2.5 py-1 text-xs font-extrabold text-amber-200"
-                >
-                  {{ slot.time }}
-                </span>
-                <div class="flex-1">
-                  <div class="font-bold text-amber-50">
-                    {{ slot.emoji || '✨' }} {{ slot.title }}
-                  </div>
-                  @if (slot.description) {
-                    <p class="mt-0.5 text-xs text-emerald-100/75">{{ slot.description }}</p>
-                  }
-                </div>
-              </div>
-            } @empty {
-              <p class="text-sm text-emerald-100/60">El organizador pronto agregará los horarios.</p>
-            }
-          </div>
-        </section>
-
-        <!-- All Families Attendance -->
-        <section class="festive-card rounded-3xl p-6">
-          <h2 class="font-display mb-4 text-xl font-bold text-amber-50">
-            👨‍👩‍👧‍👦 Equipos y Asistencia General
-          </h2>
-          <div class="space-y-3">
-            @for (fam of families(); track fam.id) {
-              <div class="rounded-2xl border border-white/10 bg-black/20 p-4">
-                <div class="mb-2 flex items-center justify-between">
-                  <div class="font-bold text-amber-50">
-                    {{ fam.avatarEmoji }} {{ fam.name }}
-                    <span class="text-xs font-normal text-amber-300">· {{ fam.alias }}</span>
-                  </div>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  @for (m of fam.members; track m.id) {
-                    <span
-                      class="rounded-full px-2.5 py-1 text-xs font-semibold"
-                      [class]="
-                        m.rsvpStatus === 'CONFIRMED'
-                          ? 'bg-emerald-500/20 text-emerald-200'
-                          : m.rsvpStatus === 'DECLINED'
-                            ? 'bg-red-500/20 text-red-200 line-through'
-                            : 'bg-white/10 text-amber-100/70'
-                      "
-                    >
-                      {{ m.rsvpStatus === 'CONFIRMED' ? '✅' : m.rsvpStatus === 'DECLINED' ? '❌' : '⏳' }}
-                      {{ m.fullName }}
-                    </span>
-                  }
-                </div>
-              </div>
-            }
-          </div>
-        </section>
-      </div>
     </div>
   `,
 })
 export class ReunionComponent implements OnInit {
-  private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
+  private readonly feedback = inject(FeedbackService);
 
   readonly event = signal<EventConfig | null>(null);
   readonly families = signal<FamilyGroup[]>([]);
+  readonly loadError = signal('');
+  readonly saving = signal('');
 
-  readonly myFamily = computed(() =>
-    this.families().find((f) => f.id === this.auth.family()?.id) ?? null,
+  readonly clock = formatClock;
+  readonly options: RsvpOption[] = [
+    { value: 'CONFIRMED', label: 'Va' },
+    { value: 'PENDING', label: 'No sabe' },
+    { value: 'DECLINED', label: 'No va' },
+  ];
+
+  readonly date = computed(() => {
+    const ev = this.event();
+    return ev ? eventDateLabels(ev.eventDate) : null;
+  });
+  readonly dayNumber = computed(() => {
+    const ev = this.event();
+    return ev ? new Date(ev.eventDate).getDate() : '';
+  });
+  readonly place = computed(() => {
+    const ev = this.event();
+    return ev ? placeInfo(ev) : null;
+  });
+  readonly myFamily = computed(
+    () => this.families().find((f) => f.id === this.auth.family()?.id) ?? null,
   );
 
-  readonly stats = computed(() => {
-    const all = this.families().flatMap((f) => f.members);
-    const confirmed = all.filter((m) => m.rsvpStatus === 'CONFIRMED');
-    return {
-      confirmedAdults: confirmed.filter((m) => m.isAdult).length,
-      confirmedKids: confirmed.filter((m) => !m.isAdult).length,
-      pending: all.filter((m) => m.rsvpStatus === 'PENDING').length,
-      declined: all.filter((m) => m.rsvpStatus === 'DECLINED').length,
-    };
+  readonly totals = computed(() => {
+    const going = this.families()
+      .flatMap((f) => f.members)
+      .filter((m) => m.rsvpStatus === 'CONFIRMED');
+    if (going.length === 0) return 'Todavía nadie confirma.';
+    const adults = going.filter((m) => m.isAdult).length;
+    const kids = going.length - adults;
+    const parts = [
+      adults > 0 ? `${adults} ${adults === 1 ? 'adulto' : 'adultos'}` : '',
+      kids > 0 ? `${kids} ${kids === 1 ? 'peque' : 'peques'}` : '',
+    ].filter(Boolean);
+    return `Hasta ahora ${joinNames(parts)}.`;
   });
 
+  readonly summaries = computed(() =>
+    this.families().map((family) => {
+      const names = (status: RsvpStatus) =>
+        joinNames(
+          family.members.filter((m) => m.rsvpStatus === status).map((m) => firstName(m.fullName)),
+        );
+      return {
+        ...family,
+        going: names('CONFIRMED'),
+        waiting: names('PENDING'),
+        absent: names('DECLINED'),
+      };
+    }),
+  );
+
+  name(person: Member): string {
+    return cleanName(person.fullName);
+  }
+
   async ngOnInit(): Promise<void> {
-    await this.loadData();
+    await this.load();
   }
 
-  async loadData(): Promise<void> {
-    const [ev, fams] = await Promise.all([this.api.getEvent(), this.api.getFamilies()]);
-    this.event.set(ev);
-    this.families.set(fams);
+  async load(): Promise<void> {
+    this.loadError.set('');
+    try {
+      const [event, families] = await Promise.all([this.api.getEvent(), this.api.getFamilies()]);
+      this.families.set(families);
+      this.event.set(event);
+    } catch (error) {
+      this.loadError.set(errorMessage(error, 'No se pudo cargar. Intenta de nuevo.'));
+    }
   }
 
-  async setRsvp(member: Member, status: 'PENDING' | 'CONFIRMED' | 'DECLINED'): Promise<void> {
-    await this.api.updateMember(member.id, { rsvpStatus: status });
-    this.families.set(await this.api.getFamilies());
+  async setStatus(person: Member, status: RsvpStatus): Promise<void> {
+    if (person.rsvpStatus === status) return;
+    this.saving.set(person.id);
+    await this.feedback.run(async () => {
+      await this.api.updateMember(person.id, { rsvpStatus: status });
+      if (person.id === this.auth.member()?.id) {
+        this.auth.updateMemberLocally({ rsvpStatus: status });
+      }
+      this.families.set(await this.api.getFamilies());
+    });
+    this.saving.set('');
   }
 }
