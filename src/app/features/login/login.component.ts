@@ -440,15 +440,14 @@ export class LoginComponent implements OnInit {
       await this.router.navigate(['/']);
       return;
     }
-    if (!getInviteCode()) {
-      this.view.set('code');
-      return;
-    }
+    // Siempre se intenta entrar: si la API ya no pide invitación, se va directo a las casas.
+    // La pantalla del código solo sale cuando la API la exige.
     await this.loadFamilies();
   }
 
   async loadFamilies(): Promise<void> {
     this.error.set('');
+    const hadCode = Boolean(getInviteCode());
     try {
       const res = await this.api.getLoginFamilies();
       this.families.set(res.families);
@@ -457,7 +456,9 @@ export class LoginComponent implements OnInit {
     } catch (error) {
       const needsCode =
         error instanceof HttpErrorResponse && (error.status === 401 || error.status === 429);
-      this.error.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
+      // Sin código guardado, el 401 solo significa "falta la invitación": no se regaña.
+      const firstVisit = !hadCode && error instanceof HttpErrorResponse && error.status === 401;
+      this.error.set(firstVisit ? '' : errorMessage(error, 'Intenta de nuevo en un momento.'));
       this.view.set(needsCode ? 'code' : 'offline');
     }
   }

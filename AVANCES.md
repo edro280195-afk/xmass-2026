@@ -50,7 +50,7 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 
 ## 4. Seguridad
 
-- Sin el **código de invitación** no se puede ver la lista de familias, registrarse ni entrar.
+- Sin el **código de invitación** no se puede ver la lista de familias, registrarse ni entrar. Durante las pruebas se puede apagar con `INVITE_REQUIRED=false` en la API (la web entonces va directo a elegir casa); hay que volver a encenderlo antes de compartir la web.
 - Sin sesión solo se ve el nombre y la fecha de la fiesta. La dirección y los nombres requieren entrar.
 - Límite de intentos: tras varios PIN equivocados se bloquea 10 minutos.
 - Solo el organizador ve los PIN, cambia los datos de la fiesta y hace el sorteo.

@@ -57,6 +57,7 @@ Variables de entorno (se escriben en el panel del hosting, nunca en Git):
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | La dirección pública de la web, por ejemplo `https://navidad.vercel.app` |
 | `TRUST_PROXY_HOPS` | `2` |
+| `INVITE_REQUIRED` | Opcional. Sin ella (o en `true`) la API exige el código de invitación. Con `false` deja de pedirlo: úsalo solo mientras pruebas y antes de compartir la web quítala o ponla en `true` |
 | `CLOUDINARY_URL` | Dónde se guardan las fotos (ver abajo) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` | Opcionales. La dirección de regreso es `https://TU-API/api/playlist/spotify/callback` y también hay que registrarla en Spotify |
 
@@ -77,6 +78,7 @@ Si usas otro hosting, define `SITE_URL` con la dirección pública antes de comp
 
 ### 3. Antes de mandar la invitación
 
+- [ ] Si apagaste el código con `INVITE_REQUIRED=false`, quita la variable (o ponla en `true`) en Render y redespliega la API. Mientras esté apagada, cualquiera con la dirección de la web ve los nombres de las familias y puede registrar una nueva.
 Entra con tu enlace (`https://tu-web/?invitacion=CODIGO`) y revisa:
 
 - [ ] La dirección real y la hora, en **Más → Organizador → La fiesta**.
