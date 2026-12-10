@@ -122,5 +122,7 @@ export function placeInfo(event: {
 
 /** Convierte una ruta del API (por ejemplo de una foto) en dirección completa. */
 export function mediaUrl(path: string): string {
+  // Las fotos en la nube ya traen su dirección completa.
+  if (path.startsWith('https://')) return path;
   return `${environment.apiUrl}${path}`;
 }

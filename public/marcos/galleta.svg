@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="880" viewBox="0 0 400 440">
+  <defs>
+    <radialGradient id="dough" gradientUnits="userSpaceOnUse" cx="170" cy="150" r="300">
+      <stop offset="0" stop-color="#e2a05c"/>
+      <stop offset="1" stop-color="#a8602a"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Cuerpo de galleta -->
+  <g stroke="url(#dough)" stroke-linecap="round" fill="none">
+    <path d="M178 232 L74 196" stroke-width="72"/>
+    <path d="M222 232 L324 168" stroke-width="72"/>
+    <path d="M178 312 L130 396" stroke-width="82"/>
+    <path d="M222 312 L270 396" stroke-width="82"/>
+  </g>
+  <rect x="138" y="196" width="124" height="150" rx="55" fill="url(#dough)"/>
+  <circle cx="200" cy="132" r="94" fill="url(#dough)"/>
+
+  <!-- Glaseado -->
+  <g stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M88 170 L96 190 L78 201 L86 220"/>
+    <path d="M296 160 L316 168 L314 190 L336 194"/>
+    <path d="M110 358 L130 360 L138 380 L158 380 L164 392"/>
+    <path d="M290 358 L270 360 L262 380 L242 380 L236 392"/>
+    <path d="M136 72 C152 56 164 80 180 62 C196 46 208 74 224 58 C240 44 252 70 266 70"/>
+  </g>
+
+  <!-- Cara -->
+  <ellipse cx="166" cy="124" rx="13" ry="17" fill="#2f180a"/>
+  <ellipse cx="234" cy="124" rx="13" ry="17" fill="#2f180a"/>
+  <circle cx="171" cy="117" r="5" fill="#fff"/>
+  <circle cx="239" cy="117" r="5" fill="#fff"/>
+  <circle cx="138" cy="158" r="15" fill="#ff5c6c" opacity=".55"/>
+  <circle cx="262" cy="158" r="15" fill="#ff5c6c" opacity=".55"/>
+  <path d="M164 158 C174 200 226 200 236 158 Z" fill="#6d1a1f" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+
+  <!-- Moño y botones -->
+  <path d="M200 232 L148 208 C138 204 134 212 136 222 L136 246 C134 258 140 262 150 258 Z" fill="#e0182f"/>
+  <path d="M200 232 L252 208 C262 204 266 212 264 222 L264 246 C266 258 260 262 250 258 Z" fill="#e0182f"/>
+  <circle cx="200" cy="232" r="17" fill="#ff4d5e"/>
+  <circle cx="200" cy="282" r="15" fill="#2fbf71"/>
+  <circle cx="200" cy="322" r="15" fill="#38bdf8"/>
+  <circle cx="195" cy="277" r="5" fill="#fff" opacity=".7"/>
+  <circle cx="195" cy="317" r="5" fill="#fff" opacity=".7"/>
+</svg>

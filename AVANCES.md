@@ -39,7 +39,7 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 | `/` | Inicio: fecha y lugar con mapa, **Lo tuyo**, quién va, avisos y fotos |
 | `/compras` | La lista: apartar, marcar comprado y mandar el costo a gastos |
 | `/intercambio` | Amigo secreto: apuntarse, lista de deseos, abrir la caja de regalo |
-| `/fotos` | Álbum familiar: subir varias, ver a pantalla completa, elegir portada |
+| `/fotos` | Cámara con marco navideño en vivo, subir de la galería (con marco), álbum, compartir y portada |
 | `/reunion` | La noche: quién va de tu casa, plan por horas y resumen de asistencia |
 | `/actividades` | Juegos y materiales que hacen falta (sin votaciones este año) |
 | `/gastos` | Total, cuánto toca por adulto y cómo quedar a mano |
@@ -55,7 +55,7 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 - Límite de intentos: tras varios PIN equivocados se bloquea 10 minutos.
 - Solo el organizador ve los PIN, cambia los datos de la fiesta y hace el sorteo.
 - Cada familia solo anota gastos a su nombre.
-- Los enlaces de las fotos van firmados.
+- Los enlaces de las fotos van firmados; en Cloudinary el nombre es al azar e imposible de adivinar.
 - En producción la API no arranca sin `JWT_SECRET`.
 
 ---
@@ -66,16 +66,33 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 | :--- | :--- | :--- | :--- |
 | **Web** | Angular 21 + Tailwind CSS v4 | Compila y pasa pruebas | `edro280195-afk/xmass-2026` |
 | **API** | NestJS 12 + Drizzle ORM | Compila y pasa pruebas | `edro280195-afk/xmass-api` |
-| **Base de datos** | PostgreSQL en Neon | Migrada el 10-dic-2026 (tabla de fotos y código de invitación) | Credenciales solo en `.env` |
+| **Base de datos** | PostgreSQL en Neon | Limpiada el 10-dic-2026: solo queda la cuenta del organizador | Credenciales solo en `.env` |
+| **Fotos** | Cloudinary | Programado; falta poner `CLOUDINARY_URL` | Pasos en [README.md](./README.md) |
 | **Spotify** | Spotify Web API | Falta autorizar la cuenta desde la pantalla de Música | |
 | **Publicación** | Vercel + hosting de Node | Preparada, **todavía no publicada** | Pasos en [README.md](./README.md) |
 
 ---
 
-## 6. Pendientes
+## 6. Marcos de las fotos
 
+Se dibujan en el celular antes de subir (`features/photos/frames.ts`), con personajes propios en `public/marcos/`:
+
+| Marco | Qué trae |
+| :--- | :--- |
+| Guirnalda | Pino, luces, esferas y moño |
+| Santa | Santa y el reno sobre la nieve, serie de luces |
+| Nevado | Carámbanos, copos, muñeco de nieve y pingüino |
+| Recuerdo | Foto instantánea con galleta de jengibre |
+
+Cada uno escribe "Navidad 2026" y el apodo de la familia que toma la foto.
+
+---
+
+## 7. Pendientes
+
+- Poner `CLOUDINARY_URL` para las fotos.
 - Publicar la API y la web (ver README).
-- Poner la dirección real, revisar el plan de la noche y subir la foto de portada.
+- Probar la cámara en un celular real (hace falta que la web esté publicada con `https`).
+- Registrar a las familias, poner la dirección real, armar el plan de la noche y subir la foto de portada.
 - Mandar la invitación por WhatsApp y hacer el sorteo cuando todos se apunten.
 - Autorizar Spotify (opcional).
-- Guardar los cambios en Git (`commit` y `push`) en los dos repositorios.

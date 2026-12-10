@@ -5,41 +5,90 @@ export interface PreparedPhoto {
   height: number;
 }
 
-const MAX_SIDE = 1600;
-const THUMB_SIDE = 420;
-const MAX_IMAGE_CHARS = 2_400_000; // ~1.8 MB ya decodificada
+export const MAX_SIDE = 2048;
+const THUMB_SIDE = 480;
+const MAX_IMAGE_CHARS = 2_600_000; // ~1.9 MB ya decodificada
 
-/**
- * Reduce la foto en el propio celular antes de subirla: una foto de 8 MB
- * queda en unos 300 KB, sube rápido y no llena la base de datos.
- */
-export async function preparePhoto(file: File): Promise<PreparedPhoto> {
+/** Abre una foto del celular, ya derecha y a un tamaño manejable. */
+export async function loadPhoto(file: File): Promise<HTMLCanvasElement> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
-    let quality = 0.82;
-    let main = drawScaled(bitmap, MAX_SIDE, quality);
-    while (main.dataUrl.length > MAX_IMAGE_CHARS && quality > 0.45) {
-      quality -= 0.12;
-      main = drawScaled(bitmap, MAX_SIDE, quality);
-    }
-    const thumb = drawScaled(bitmap, THUMB_SIDE, 0.74);
-    return { image: main.dataUrl, thumb: thumb.dataUrl, width: main.width, height: main.height };
+    return scaledCopy(bitmap, bitmap.width, bitmap.height, MAX_SIDE);
   } finally {
     bitmap.close();
   }
 }
 
-function drawScaled(bitmap: ImageBitmap, maxSide: number, quality: number) {
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+/** Toma la foto desde la cámara, recortada igual que se ve en pantalla. */
+export function captureVideo(
+  video: HTMLVideoElement,
+  aspect: number,
+  mirrored: boolean,
+): HTMLCanvasElement {
+  const { videoWidth, videoHeight } = video;
+  const cropWidth = Math.min(videoWidth, videoHeight * aspect);
+  const cropHeight = cropWidth / aspect;
+  // Si la cámara da poca resolución, se agranda un poco para que el marco salga nítido.
+  const scale = Math.min(
+    MAX_SIDE / Math.max(cropWidth, cropHeight),
+    Math.max(1, 1080 / Math.min(cropWidth, cropHeight)),
+  );
 
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = Math.round(cropWidth * scale);
+  canvas.height = Math.round(cropHeight * scale);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Este navegador no puede procesar la foto');
-  context.drawImage(bitmap, 0, 0, width, height);
+  if (mirrored) {
+    context.translate(canvas.width, 0);
+    context.scale(-1, 1);
+  }
+  context.drawImage(
+    video,
+    (videoWidth - cropWidth) / 2,
+    (videoHeight - cropHeight) / 2,
+    cropWidth,
+    cropHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  return canvas;
+}
 
-  return { dataUrl: canvas.toDataURL('image/jpeg', quality), width, height };
+/**
+ * Convierte la foto a JPG antes de subirla: una foto de 8 MB queda en unos
+ * 500 KB, sube rápido y se sigue viendo bien.
+ */
+export function encodePhoto(photo: HTMLCanvasElement): PreparedPhoto {
+  let quality = 0.86;
+  let image = photo.toDataURL('image/jpeg', quality);
+  while (image.length > MAX_IMAGE_CHARS && quality > 0.45) {
+    quality -= 0.1;
+    image = photo.toDataURL('image/jpeg', quality);
+  }
+  const thumb = scaledCopy(photo, photo.width, photo.height, THUMB_SIDE);
+  return {
+    image,
+    thumb: thumb.toDataURL('image/jpeg', 0.74),
+    width: photo.width,
+    height: photo.height,
+  };
+}
+
+function scaledCopy(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  maxSide: number,
+): HTMLCanvasElement {
+  const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Este navegador no puede procesar la foto');
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }

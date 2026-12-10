@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="880" viewBox="0 0 400 440">
+  <defs>
+    <radialGradient id="body" cx="40%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#3d5478"/>
+      <stop offset="1" stop-color="#17223a"/>
+    </radialGradient>
+    <linearGradient id="belly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dbe9f8"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f23a46"/>
+      <stop offset="1" stop-color="#ab0e22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Patas -->
+  <path d="M130 404 C98 404 80 424 90 436 L168 436 C176 418 156 404 130 404 Z" fill="#ff9d1f"/>
+  <path d="M270 404 C302 404 320 424 310 436 L232 436 C224 418 244 404 270 404 Z" fill="#ff9d1f"/>
+
+  <!-- Aletas -->
+  <path d="M106 244 C62 268 40 322 50 366 C78 360 108 326 122 296 Z" fill="#17223a"/>
+  <path d="M292 250 C332 238 366 200 368 150 C334 154 300 190 280 214 Z" fill="#22304a"/>
+
+  <!-- Cuerpo -->
+  <path d="M200 88 C282 88 308 170 312 256 C322 362 284 422 200 422 C116 422 78 362 88 256 C92 170 118 88 200 88 Z" fill="url(#body)"/>
+  <path d="M200 176 C180 142 126 148 122 208 C120 236 130 244 126 276 C114 360 146 406 200 406 C254 406 286 360 274 276 C270 244 280 236 278 208 C274 148 220 142 200 176 Z" fill="url(#belly)"/>
+
+  <!-- Cara -->
+  <ellipse cx="164" cy="208" rx="17" ry="22" fill="#10182a"/>
+  <ellipse cx="236" cy="208" rx="17" ry="22" fill="#10182a"/>
+  <circle cx="171" cy="199" r="7" fill="#fff"/>
+  <circle cx="243" cy="199" r="7" fill="#fff"/>
+  <circle cx="159" cy="218" r="3" fill="#fff"/>
+  <circle cx="231" cy="218" r="3" fill="#fff"/>
+  <circle cx="138" cy="242" r="16" fill="#ff7b8a" opacity=".5"/>
+  <circle cx="262" cy="242" r="16" fill="#ff7b8a" opacity=".5"/>
+  <path d="M170 234 C184 224 216 224 230 234 C220 250 210 258 200 262 C190 258 180 250 170 234 Z" fill="#ffa726"/>
+  <path d="M178 244 C192 250 208 250 222 244 C216 262 206 270 200 270 C194 270 184 262 178 244 Z" fill="#e8780c"/>
+
+  <!-- Bufanda -->
+  <path d="M100 270 C150 306 250 306 300 270 L304 308 C252 342 148 342 96 308 Z" fill="#1f9d5a"/>
+  <path d="M134 316 L172 326 L158 396 C142 398 128 394 118 386 Z" fill="#1f9d5a"/>
+  <path d="M129 348 L166 356 M124 370 L161 378" stroke="#ffcf45" stroke-width="9"/>
+
+  <!-- Gorro -->
+  <path d="M122 122 C126 50 190 12 244 30 C290 46 316 82 326 130 C302 114 282 112 268 118 L278 128 Z" fill="url(#red)"/>
+  <path d="M108 128 C156 94 244 94 292 128 C300 144 290 158 274 152 C230 128 170 128 126 152 C110 158 100 144 108 128 Z" fill="#fff"/>
+  <circle cx="327" cy="138" r="25" fill="#fff"/>
+</svg>

@@ -57,7 +57,16 @@ Variables de entorno (se escriben en el panel del hosting, nunca en Git):
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | La dirección pública de la web, por ejemplo `https://navidad.vercel.app` |
 | `TRUST_PROXY_HOPS` | `2` |
+| `CLOUDINARY_URL` | Dónde se guardan las fotos (ver abajo) |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` | Opcionales. La dirección de regreso es `https://TU-API/api/playlist/spotify/callback` y también hay que registrarla en Spotify |
+
+#### Las fotos (Cloudinary, plan gratis)
+
+1. Entra a [cloudinary.com](https://cloudinary.com) y crea tu cuenta o inicia sesión.
+2. En el panel, busca **API Keys** y copia la **API environment variable**. Se ve así: `cloudinary://llave:secreto@nube`.
+3. Pégala en `CLOUDINARY_URL`: en Render para producción y, si quieres probar en tu compu, en `xmass-api/.env`. Copia solo desde `cloudinary://`, sin el `CLOUDINARY_URL=` de adelante.
+
+Sin esa variable la app funciona igual, pero las fotos se guardan en la base de datos y caben muy pocas.
 
 ### 2. La web (Vercel)
 

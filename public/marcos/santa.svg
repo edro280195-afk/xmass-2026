@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="880" viewBox="0 0 400 440">
+  <defs>
+    <radialGradient id="skin" cx="45%" cy="40%" r="65%">
+      <stop offset="0" stop-color="#ffd9bd"/>
+      <stop offset="1" stop-color="#eeac85"/>
+    </radialGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0343f"/>
+      <stop offset="1" stop-color="#a50f22"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e6f5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Brazo saludando -->
+  <path d="M278 345 C322 330 338 292 332 238 L378 232 C392 306 364 378 296 408 Z" fill="url(#coat)"/>
+  <g transform="rotate(8 356 200)">
+    <path d="M328 222 C318 190 320 160 338 148 C346 142 356 148 355 160 L356 175 C358 150 366 134 378 136 C394 139 396 170 392 196 C389 218 384 228 378 232 Z" fill="#1f7a46"/>
+    <path d="M336 176 C322 160 306 160 306 174 C307 190 322 204 334 208 Z" fill="#1f7a46"/>
+    <rect x="320" y="216" width="70" height="30" rx="15" fill="url(#fur)"/>
+  </g>
+
+  <!-- Abrigo -->
+  <path d="M52 440 C58 352 100 300 160 290 L240 290 C300 300 342 352 348 440 Z" fill="url(#coat)"/>
+  <path d="M120 322 C100 355 92 396 92 440 L72 440 C74 390 90 346 120 322 Z" fill="#8c0b1c" opacity=".55"/>
+  <rect x="184" y="330" width="32" height="110" fill="url(#fur)"/>
+  <rect x="70" y="388" width="260" height="34" rx="6" fill="#231815"/>
+  <rect x="174" y="380" width="52" height="50" rx="9" fill="#ffcf45"/>
+  <rect x="187" y="392" width="26" height="26" rx="4" fill="#231815"/>
+
+  <!-- Orejas y cara -->
+  <circle cx="116" cy="196" r="22" fill="#eeac85"/>
+  <circle cx="284" cy="196" r="22" fill="#eeac85"/>
+  <ellipse cx="200" cy="188" rx="86" ry="84" fill="url(#skin)"/>
+
+  <!-- Barba -->
+  <path d="M112 196 C92 218 88 246 104 262 C92 288 112 314 140 308 C140 336 170 354 188 338 C194 356 220 356 226 338 C248 354 276 336 264 308 C294 314 310 286 296 262 C312 244 308 216 288 196 C282 236 252 232 232 222 C220 216 180 216 168 222 C148 232 118 236 112 196 Z" fill="url(#fur)"/>
+  <path d="M146 286 C160 300 160 312 152 318 M254 286 C240 300 240 312 248 318 M200 306 C204 318 200 326 192 330" stroke="#c3d4ea" stroke-width="5" fill="none" stroke-linecap="round"/>
+
+  <!-- Boca -->
+  <path d="M174 244 C180 282 220 282 226 244 Z" fill="#7a1220"/>
+  <path d="M186 264 C196 256 208 256 215 264 C208 275 194 275 186 264 Z" fill="#f2707c"/>
+
+  <!-- Bigote -->
+  <path d="M200 230 C178 208 132 218 122 244 C142 240 146 262 170 258 C186 256 198 246 200 238 Z" fill="#ffffff"/>
+  <path d="M200 230 C222 208 268 218 278 244 C258 240 254 262 230 258 C214 256 202 246 200 238 Z" fill="#ffffff"/>
+
+  <!-- Mejillas, nariz y ojos -->
+  <circle cx="142" cy="204" r="17" fill="#ff6b6b" opacity=".38"/>
+  <circle cx="258" cy="204" r="17" fill="#ff6b6b" opacity=".38"/>
+  <ellipse cx="200" cy="213" rx="23" ry="19" fill="#ee8d74"/>
+  <ellipse cx="193" cy="206" rx="8" ry="5" fill="#ffd2c4"/>
+  <ellipse cx="167" cy="177" rx="11" ry="14" fill="#2a1a16"/>
+  <ellipse cx="233" cy="177" rx="11" ry="14" fill="#2a1a16"/>
+  <circle cx="171" cy="171" r="4.5" fill="#fff"/>
+  <circle cx="237" cy="171" r="4.5" fill="#fff"/>
+  <path d="M142 158 C150 140 178 138 190 152 C174 150 158 152 142 158 Z" fill="#fff"/>
+  <path d="M258 158 C250 140 222 138 210 152 C226 150 242 152 258 158 Z" fill="#fff"/>
+
+  <!-- Gorro -->
+  <path d="M112 128 C118 52 184 18 242 36 C292 52 322 90 336 134 C312 120 290 116 276 122 L288 132 Z" fill="url(#coat)"/>
+  <path d="M242 36 C262 70 268 96 276 122 C292 114 314 122 336 134 C322 90 292 52 242 36 Z" fill="#a50f22"/>
+  <rect x="96" y="108" width="208" height="42" rx="21" fill="url(#fur)"/>
+  <circle cx="338" cy="144" r="27" fill="url(#fur)"/>
+</svg>

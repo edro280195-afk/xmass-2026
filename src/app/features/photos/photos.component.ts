@@ -12,43 +12,35 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
 import { errorMessage, firstName, mediaUrl } from '../../core/format';
-import { preparePhoto } from '../../core/image-resize';
 import { Photo } from '../../core/models';
+import { sharePhoto } from '../../core/share-photo';
 import { IconComponent } from '../../shared/icon.component';
-
-interface UploadProgress {
-  current: number;
-  total: number;
-}
+import { PhotoStudioComponent } from './photo-studio.component';
 
 @Component({
   selector: 'app-photos',
-  imports: [DatePipe, IconComponent],
+  imports: [DatePipe, IconComponent, PhotoStudioComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     <div class="page">
       <h1 class="title rise">El álbum</h1>
       <p class="lede rise mt-2" style="--i: 1">
-        Las fotos de todos en un solo lugar. Las de esta Navidad y las de antes también.
+        Tómense una con marco navideño o suban las que ya tienen.
       </p>
 
-      <input #picker type="file" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="upload(picker)" />
+      <input #picker type="file" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="pick(picker)" />
 
-      @if (progress(); as p) {
-        <div class="mt-5" role="status">
-          <p class="font-bold">Subiendo foto {{ p.current }} de {{ p.total }}</p>
-          <div class="mt-2 h-2 overflow-hidden rounded-full bg-glacier-200/15">
-            <div class="h-full origin-left rounded-full bg-snow transition-transform duration-500" [style.transform]="'scaleX(' + (p.current - 0.5) / p.total + ')'"></div>
-          </div>
-          <p class="meta mt-2">No cierres esta pantalla.</p>
-        </div>
-      } @else {
-        <button type="button" class="btn btn-primary rise mt-5 w-full" style="--i: 2" (click)="picker.click()">
+      <div class="rise mt-5 space-y-2.5" style="--i: 2">
+        <button type="button" class="btn btn-primary w-full" (click)="openStudio([])">
           <app-icon name="camera" />
-          Subir fotos
+          Tomar foto con marco
         </button>
-      }
+        <button type="button" class="btn btn-secondary w-full" (click)="picker.click()">
+          <app-icon name="image" />
+          Subir de mi galería
+        </button>
+      </div>
 
       @if (loadError()) {
         <p class="lede mt-8">{{ loadError() }}</p>
@@ -86,6 +78,10 @@ interface UploadProgress {
       }
     </div>
 
+    @if (studio(); as files) {
+      <app-photo-studio [files]="files" (closed)="closeStudio()" (uploaded)="onUploaded()" />
+    }
+
     @if (current(); as photo) {
       <div
         class="animate-fade-in fixed inset-0 z-[45] flex flex-col bg-night-950"
@@ -101,7 +97,7 @@ interface UploadProgress {
             <p class="truncate text-sm font-bold">{{ author(photo) }}</p>
             <p class="meta">{{ photo.createdAt | date: "d 'de' MMMM, h:mm a" }}</p>
           </div>
-          <button type="button" class="icon-btn" aria-label="Guardar en mi celular" (click)="download(photo)">
+          <button type="button" class="icon-btn" aria-label="Compartir o guardar en mi celular" (click)="download(photo)">
             <app-icon name="download" size="h-6 w-6" />
           </button>
         </header>
@@ -152,7 +148,8 @@ export class PhotosComponent implements OnInit, OnDestroy {
 
   readonly photos = signal<Photo[] | null>(null);
   readonly loadError = signal('');
-  readonly progress = signal<UploadProgress | null>(null);
+  /** Fotos que se van a enmarcar; lista vacía abre la cámara, null es cerrada. */
+  readonly studio = signal<File[] | null>(null);
   readonly saving = signal(false);
   readonly index = signal<number | null>(null);
   readonly slide = signal('animate-fade-in');
@@ -185,35 +182,22 @@ export class PhotosComponent implements OnInit, OnDestroy {
     }
   }
 
-  async upload(picker: HTMLInputElement): Promise<void> {
+  pick(picker: HTMLInputElement): void {
     const files = Array.from(picker.files ?? []);
     picker.value = '';
-    if (files.length === 0) return;
+    if (files.length > 0) this.openStudio(files);
+  }
 
-    let uploaded = 0;
-    let failure: unknown = null;
+  openStudio(files: File[]): void {
+    this.studio.set(files);
+  }
 
-    for (const [position, file] of files.entries()) {
-      this.progress.set({ current: position + 1, total: files.length });
-      try {
-        const prepared = await preparePhoto(file);
-        await this.api.uploadPhoto(prepared);
-        uploaded++;
-      } catch (error) {
-        failure = error;
-      }
-    }
-    this.progress.set(null);
+  closeStudio(): void {
+    this.studio.set(null);
+  }
 
-    if (failure) {
-      const fallback =
-        uploaded > 0
-          ? `Subieron ${uploaded} de ${files.length}. Alguna no se pudo leer.`
-          : 'No se pudo subir. Prueba con otra foto.';
-      this.feedback.error(failure, fallback);
-    } else {
-      this.feedback.success(uploaded === 1 ? 'Foto subida' : `${uploaded} fotos subidas`);
-    }
+  async onUploaded(): Promise<void> {
+    this.closeStudio();
     await this.load();
   }
 
@@ -258,12 +242,7 @@ export class PhotosComponent implements OnInit, OnDestroy {
     await this.feedback.run(async () => {
       const response = await fetch(mediaUrl(photo.imagePath));
       if (!response.ok) throw new Error('No se pudo descargar');
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `navidad-${photo.id.slice(0, 8)}.jpg`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await sharePhoto(await response.blob(), `navidad-${photo.id.slice(0, 8)}.jpg`);
     });
   }
 
