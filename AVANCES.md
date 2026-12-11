@@ -111,6 +111,5 @@ Cada uno escribe "Navidad 2026" y el apodo de la familia que toma la foto.
 ## 8. Pendientes
 
 - Probar en celulares reales: la cámara, instalar la app y recibir avisos (Android e iPhone) y compartir un producto desde Mercado Libre o Amazon hacia la app (solo funciona en Android).
-- Poner un contacto responsable en el aviso de privacidad antes de repartirla.
 - Borrar de Render las variables que ya no se usan (`INVITE_REQUIRED`, `SPOTIFY_*`).
 - Mercado Libre no deja tomar la foto del producto: la persona puede ponerle una propia.
