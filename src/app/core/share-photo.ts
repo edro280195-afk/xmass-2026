@@ -1,3 +1,13 @@
+/** Guarda el archivo en el dispositivo. */
+export function downloadFile(file: Blob, filename: string): void {
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /**
  * En el celular abre el menú de compartir (WhatsApp, guardar en la galería);
  * en la computadora descarga el archivo.
@@ -16,10 +26,5 @@ export async function sharePhoto(photo: Blob, filename: string): Promise<void> {
     }
   }
 
-  const url = URL.createObjectURL(file);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  downloadFile(file, filename);
 }

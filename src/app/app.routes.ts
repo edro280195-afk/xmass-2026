@@ -10,6 +10,12 @@ export const routes: Routes = [
       import('./features/onboarding/onboarding.component').then((m) => m.OnboardingComponent),
   },
   {
+    path: 'privacidad',
+    title: 'Privacidad · Navidad 2026',
+    loadComponent: () =>
+      import('./features/privacy/privacy.component').then((m) => m.PrivacyComponent),
+  },
+  {
     path: 'login',
     title: 'Entrar · Navidad 2026',
     loadComponent: () =>
@@ -27,8 +33,14 @@ export const routes: Routes = [
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
+        path: 'invitacion',
+        title: 'Invitar · Navidad 2026',
+        loadComponent: () =>
+          import('./features/invite/invite.component').then((m) => m.InviteComponent),
+      },
+      {
         path: 'reunion',
-        title: 'La noche del 24 · Navidad 2026',
+        title: 'La noche · Navidad 2026',
         loadComponent: () =>
           import('./features/reunion/reunion.component').then((m) => m.ReunionComponent),
       },

@@ -18,8 +18,10 @@
     "@angular/forms": "^21.2.0",
     "@angular/platform-browser": "^21.2.0",
     "@angular/router": "^21.2.0",
+    "@angular/service-worker": "^21.2.27",
     "@tailwindcss/postcss": "^4.3.5",
     "postcss": "^8.5.34",
+    "qrcode-generator": "^1.5.2",
     "rxjs": "~7.8.0",
     "tailwindcss": "^4.3.5",
     "tslib": "^2.3.0"

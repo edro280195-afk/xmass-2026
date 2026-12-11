@@ -8,9 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { eventDateLabels } from '../../core/format';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { FrostTrailComponent } from '../../shared/frost-trail.component';
 import { GiftBoxComponent } from '../../shared/gift-box.component';
@@ -121,11 +119,9 @@ interface FloatingFamily {
 })
 export class OnboardingComponent implements OnInit {
   private readonly auth = inject(AuthService);
-  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly trail = viewChild(FrostTrailComponent);
 
-  private readonly dateText = signal('El 24 de diciembre');
   private touchX = 0;
   private touchY = 0;
   private moving = false;
@@ -137,7 +133,7 @@ export class OnboardingComponent implements OnInit {
     {
       art: 'night',
       title: 'Nochebuena en familia',
-      text: `${this.dateText()} nos juntamos todos. Aquí nos ponemos de acuerdo para que salga redonda.`,
+      text: 'Un solo lugar para ponerse de acuerdo: a qué hora, en qué casa y quién va. Para que salga redonda.',
     },
     {
       art: 'families',
@@ -147,7 +143,7 @@ export class OnboardingComponent implements OnInit {
     {
       art: 'gift',
       title: 'Hay un regalo secreto',
-      text: 'Anota lo que te gustaría recibir y descubre, sin que nadie vea, a quién te toca consentir.',
+      text: 'Haz tu lista con enlaces de tiendas o fotos y descubre, sin que nadie vea, a quién te toca consentir.',
     },
   ]);
 
@@ -166,13 +162,6 @@ export class OnboardingComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     if (!this.auth.initialized()) await this.auth.restoreSession();
-    try {
-      const event = await this.api.getPublicEvent();
-      const labels = eventDateLabels(event.eventDate);
-      this.dateText.set(`El ${labels.short}`);
-    } catch {
-      // Se queda el texto por defecto.
-    }
   }
 
   go(direction: Direction): void {

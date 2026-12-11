@@ -7,20 +7,23 @@ import {
   AliasSuggestion,
   Announcement,
   EventConfig,
+  EventSummary,
   ExpensesResponse,
   FamilyGroup,
   LoginFamily,
   Photo,
   PinMode,
   PlaylistResponse,
-  PublicEvent,
   RequirementAction,
   RsvpStatus,
   SearchTrackResult,
+  RelativeReveal,
   SecretSantaResponse,
   ShoppingAction,
   ShoppingCategory,
   ShoppingItem,
+  Wish,
+  WishlistResponse,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -31,17 +34,16 @@ export class ApiService {
   // Acceso
   getLoginFamilies() {
     return firstValueFrom(
-      this.http.get<{ pinMode: PinMode; hasGlobalPin: boolean; families: LoginFamily[] }>(
-        `${this.base}/auth/families`,
-      ),
+      this.http.get<{
+        event: EventSummary;
+        pinMode: PinMode;
+        hasGlobalPin: boolean;
+        families: LoginFamily[];
+      }>(`${this.base}/auth/families`),
     );
   }
 
   // Evento
-  getPublicEvent() {
-    return firstValueFrom(this.http.get<PublicEvent>(`${this.base}/event/public`));
-  }
-
   getEvent() {
     return firstValueFrom(this.http.get<EventConfig>(`${this.base}/event`));
   }
@@ -54,6 +56,10 @@ export class ApiService {
     return firstValueFrom(
       this.http.post<{ inviteCode: string }>(`${this.base}/event/invite-code`, {}),
     );
+  }
+
+  deleteEvent() {
+    return firstValueFrom(this.http.delete(`${this.base}/event`));
   }
 
   // Familias
@@ -98,7 +104,9 @@ export class ApiService {
   }
 
   addMember(familyId: string, payload: { fullName: string; isAdult: boolean }) {
-    return firstValueFrom(this.http.post(`${this.base}/families/${familyId}/members`, payload));
+    return firstValueFrom(
+      this.http.post<{ id: string }>(`${this.base}/families/${familyId}/members`, payload),
+    );
   }
 
   updateMember(
@@ -207,12 +215,21 @@ export class ApiService {
     return firstValueFrom(this.http.get<SecretSantaResponse>(`${this.base}/secret-santa`));
   }
 
-  updateSecretSantaMe(payload: { optIn?: boolean; wishlist?: string[] }) {
-    return firstValueFrom(this.http.patch(`${this.base}/secret-santa/me`, payload));
+  setSecretSantaParticipation(memberId: string, optIn: boolean) {
+    return firstValueFrom(
+      this.http.patch(`${this.base}/secret-santa/participants/${memberId}`, { optIn }),
+    );
   }
 
   revealSecretSanta() {
     return firstValueFrom(this.http.post(`${this.base}/secret-santa/reveal`, {}));
+  }
+
+  /** Para quien no usa celular: ver a quién le toca a alguien de mi casa. */
+  revealSecretSantaFor(memberId: string) {
+    return firstValueFrom(
+      this.http.post<RelativeReveal>(`${this.base}/secret-santa/reveal/${memberId}`, {}),
+    );
   }
 
   runSecretSantaDraw() {
@@ -225,20 +242,46 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/secret-santa/draw`));
   }
 
+  // Listas de regalos
+  getWishlist(memberId: string) {
+    return firstValueFrom(this.http.get<WishlistResponse>(`${this.base}/wishlist/${memberId}`));
+  }
+
+  addWish(payload: {
+    memberId: string;
+    title?: string;
+    url?: string;
+    price?: string;
+    notes?: string;
+    photo?: string;
+  }) {
+    return firstValueFrom(this.http.post<Wish>(`${this.base}/wishlist`, payload));
+  }
+
+  /** Pega uno o varios enlaces (o un regalo por renglón). */
+  importWishes(memberId: string, text: string) {
+    return firstValueFrom(
+      this.http.post<{ added: Wish[] }>(`${this.base}/wishlist/import`, { memberId, text }),
+    );
+  }
+
+  updateWish(
+    id: string,
+    payload: { title?: string; url?: string; price?: string; notes?: string; photo?: string },
+  ) {
+    return firstValueFrom(this.http.patch<Wish>(`${this.base}/wishlist/${id}`, payload));
+  }
+
+  deleteWish(id: string) {
+    return firstValueFrom(this.http.delete(`${this.base}/wishlist/${id}`));
+  }
+
   // Música
   getPlaylist() {
     return firstValueFrom(this.http.get<PlaylistResponse>(`${this.base}/playlist`));
   }
 
-  searchTracks(query: string) {
-    return firstValueFrom(
-      this.http.get<{ results: SearchTrackResult[] }>(
-        `${this.base}/playlist/search?q=${encodeURIComponent(query)}`,
-      ),
-    );
-  }
-
-  addTrack(track: Omit<SearchTrackResult, 'source'>) {
+  addTrack(track: SearchTrackResult) {
     return firstValueFrom(this.http.post(`${this.base}/playlist/tracks`, track));
   }
 
@@ -252,22 +295,9 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/playlist/tracks/${id}`));
   }
 
-  getSpotifyAuthUrl() {
-    return firstValueFrom(this.http.get<{ url: string }>(`${this.base}/playlist/spotify/auth-url`));
-  }
-
-  syncSpotifyTracks() {
+  setPlaylistLink(url: string) {
     return firstValueFrom(
-      this.http.post<{ syncedCount: number; totalPending: number }>(
-        `${this.base}/playlist/spotify/sync`,
-        {},
-      ),
-    );
-  }
-
-  linkSpotifyPlaylistUrl(playlistUrl: string) {
-    return firstValueFrom(
-      this.http.patch(`${this.base}/playlist/spotify/playlist-url`, { playlistUrl }),
+      this.http.patch<{ playlistUrl: string | null }>(`${this.base}/playlist/link`, { url }),
     );
   }
 

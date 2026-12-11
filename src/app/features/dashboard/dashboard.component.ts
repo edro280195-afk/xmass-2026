@@ -17,7 +17,6 @@ import {
   mediaUrl,
   placeInfo,
 } from '../../core/format';
-import { whatsappInviteUrl } from '../../core/invite';
 import {
   Activity,
   Announcement,
@@ -31,6 +30,7 @@ import {
 } from '../../core/models';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
+import { InstallAppComponent } from '../../shared/install-app.component';
 import { SheetComponent } from '../../shared/sheet.component';
 import { WinterSceneComponent } from '../../shared/winter-scene.component';
 
@@ -42,6 +42,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
     RouterLink,
     FamilyAvatarComponent,
     IconComponent,
+    InstallAppComponent,
     SheetComponent,
     WinterSceneComponent,
   ],
@@ -241,6 +242,8 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
           </div>
         </section>
 
+        <app-install-app class="section" />
+
         <!-- Quién va -->
         <section class="section" aria-labelledby="who-title">
           <div class="section-head">
@@ -261,12 +264,10 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
             }
           </ul>
 
-          @if (ev.inviteCode; as code) {
-            <a class="btn btn-secondary mt-3 w-full" [href]="shareUrl(code)" target="_blank" rel="noopener">
-              <app-icon name="chat" />
-              Invitar por WhatsApp
-            </a>
-          }
+          <a routerLink="/invitacion" class="btn btn-secondary mt-3 w-full">
+            <app-icon name="share" />
+            Invitar a la familia
+          </a>
         </section>
 
         <!-- Avisos -->
@@ -366,7 +367,6 @@ export class DashboardComponent implements OnInit {
 
   readonly money = formatMoney;
   readonly media = mediaUrl;
-  readonly shareUrl = whatsappInviteUrl;
 
   readonly date = computed(() => {
     const ev = this.event();
@@ -434,7 +434,7 @@ export class DashboardComponent implements OnInit {
         .filter((r) => r.status === 'PENDING').length,
   );
 
-  readonly receiverName = computed(() => cleanName(this.santa()?.myAssignment?.receiverName));
+  readonly receiverName = computed(() => cleanName(this.santa()?.myAssignment?.receiver.fullName));
 
   readonly moneyText = computed(() => {
     const familyId = this.auth.family()?.id;

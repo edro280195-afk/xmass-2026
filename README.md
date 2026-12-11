@@ -1,13 +1,21 @@
 # Navidad 2026
 
-La app de la familia para organizar la Nochebuena: cuándo y dónde, quién va y qué le toca a cada quien.
+La app para organizar la Nochebuena en familia: cuándo y dónde, quién va, qué le toca a cada quien, el amigo secreto, las fotos y la música. Es gratis, y cada familia tiene su propia celebración, separada de las demás.
 
-- Web: Angular 21 + Tailwind CSS 4 (este repositorio).
+- Web: Angular 21 + Tailwind CSS 4 (este repositorio). Se puede instalar en el celular como app.
 - API: NestJS + Drizzle + PostgreSQL en Neon (repositorio `xmass-api`).
 
 Objetivo y estado en [AVANCES.md](./AVANCES.md). Reglas de diseño en [DESIGN_RULES.md](./DESIGN_RULES.md).
 
+## Cómo la usa una familia
+
+1. Alguien abre la web y toca **Crear la Navidad de mi familia**. Queda como organizador.
+2. La app le muestra un código QR y un código escrito. Les toma captura o los comparte.
+3. Los demás escanean el QR (o escriben el código), registran su casa y listo.
+
 ## Correrla en tu computadora
+
+**Ojo:** si el `.env` de `xmass-api` tiene la base de datos publicada, lo que pruebes se guarda ahí. Para jugar sin miedo, pon en `DATABASE_URL` una rama de prueba de Neon.
 
 En una terminal, la API:
 
@@ -33,60 +41,53 @@ cd C:\Codigos\xmass\xmass-2026
 npm start
 ```
 
-Para entrar se necesita el código de invitación. Este comando (en `xmass-api`) muestra el código y el enlace:
-
-```powershell
-npm run invitacion
-```
-
 ## Publicarla
 
-### 1. La API (Render, Railway o cualquier hosting de Node 22)
+Ya está publicada en `https://xmass-2026.vercel.app` (web) y `https://xmass-api.onrender.com` (API). Cada vez que se sube un cambio a `main`, se publica solo.
+
+### La API (Render)
 
 | Ajuste | Valor |
 | :--- | :--- |
 | Comando de compilación | `npm install --include=dev && npm run build` |
 | Comando de arranque | `npm run start:prod` |
 
+Al arrancar, la API pone al día la base de datos: solo agrega lo que falte, no borra datos.
+
 Variables de entorno (se escriben en el panel del hosting, nunca en Git):
 
 | Variable | Qué poner |
 | :--- | :--- |
 | `DATABASE_URL` | La cadena de conexión de Neon |
-| `JWT_SECRET` | Un texto nuevo, largo y al azar. Sin él la API no arranca en producción |
+| `JWT_SECRET` | Un texto largo y al azar. Sin él la API no arranca en producción |
 | `NODE_ENV` | `production` |
-| `FRONTEND_URL` | La dirección pública de la web, por ejemplo `https://navidad.vercel.app` |
+| `FRONTEND_URL` | La dirección pública de la web |
 | `TRUST_PROXY_HOPS` | `2` |
-| `INVITE_REQUIRED` | Opcional. Sin ella (o en `true`) la API exige el código de invitación. Con `false` deja de pedirlo: úsalo solo mientras pruebas y antes de compartir la web quítala o ponla en `true` |
 | `CLOUDINARY_URL` | Dónde se guardan las fotos (ver abajo) |
-| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` | Opcionales. La dirección de regreso es `https://TU-API/api/playlist/spotify/callback` y también hay que registrarla en Spotify |
+
+`INVITE_REQUIRED` y las tres `SPOTIFY_*` ya no se usan: se pueden borrar de Render.
 
 #### Las fotos (Cloudinary, plan gratis)
 
 1. Entra a [cloudinary.com](https://cloudinary.com) y crea tu cuenta o inicia sesión.
 2. En el panel, busca **API Keys** y copia la **API environment variable**. Se ve así: `cloudinary://llave:secreto@nube`.
-3. Pégala en `CLOUDINARY_URL`: en Render para producción y, si quieres probar en tu compu, en `xmass-api/.env`. Copia solo desde `cloudinary://`, sin el `CLOUDINARY_URL=` de adelante.
+3. Pégala en `CLOUDINARY_URL`. Copia solo desde `cloudinary://`, sin el `CLOUDINARY_URL=` de adelante.
 
 Sin esa variable la app funciona igual, pero las fotos se guardan en la base de datos y caben muy pocas.
 
-### 2. La web (Vercel)
+### La web (Vercel)
 
-1. En [vercel.json](./vercel.json) cambia `CAMBIA-ESTO-POR-TU-API.onrender.com` por la dirección real de tu API.
-2. Sube el repositorio e impórtalo en Vercel. No hay que configurar nada más.
+[vercel.json](./vercel.json) ya manda `/api/*` hacia la API de Render. Si usas otro hosting, define `SITE_URL` con la dirección pública antes de compilar (para la vista previa al compartir el enlace) y redirige `/api/*` hacia la API.
 
-Si usas otro hosting, define `SITE_URL` con la dirección pública antes de compilar para que WhatsApp muestre la imagen de la invitación, y redirige `/api/*` hacia la API.
+## Qué aguanta gratis
 
-### 3. Antes de mandar la invitación
+Las cifras son de cada servicio en diciembre de 2026 y pueden cambiar.
 
-- [ ] Si apagaste el código con `INVITE_REQUIRED=false`, quita la variable (o ponla en `true`) en Render y redespliega la API. Mientras esté apagada, cualquiera con la dirección de la web ve los nombres de las familias y puede registrar una nueva.
-Entra con tu enlace (`https://tu-web/?invitacion=CODIGO`) y revisa:
-
-- [ ] La dirección real y la hora, en **Más → Organizador → La fiesta**.
-- [ ] El plan de la noche.
-- [ ] Una foto de la familia como portada: súbela en **Fotos** y toca **Usar de portada**.
-- [ ] Que tu PIN no sea uno fácil de adivinar.
-
-Después, en **Organizador → Invitar**, toca **Mandar por WhatsApp**.
+| Servicio | Límite | Qué se nota |
+| :--- | :--- | :--- |
+| [Render](https://render.com/docs/free) | Se duerme tras 15 minutos sin visitas; 750 horas al mes | La primera visita después de un rato tarda hasta un minuto |
+| [Neon](https://neon.com/pricing) | 1 GB de base de datos | De sobra para texto. Si se llena, deja de guardar cambios |
+| [Cloudinary](https://cloudinary.com/pricing) | 25 créditos al mes (1 crédito = 1 GB guardado o descargado) | Es lo primero que se llenaría. Cada familia tiene tope de 200 fotos |
 
 ## Pruebas
 

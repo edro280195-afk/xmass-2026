@@ -8,11 +8,12 @@ Documento vivo de seguimiento: objetivo, estado técnico, pantallas y pendientes
 
 ## 1. Objetivo de la Página
 
-Crear una aplicación web familiar (**Navidad 2026**, reunión del **24 de diciembre**) que elimine el caos anual de organizar todo por mensajes sueltos y evite que la carga recaiga en una sola persona.
+Una aplicación web (**Navidad 2026**) para que cualquier familia organice su Nochebuena sin el caos de los mensajes sueltos y sin que la carga caiga en una sola persona. Es gratis: un regalo para las familias de Nuevo Laredo.
 
 ### Qué resuelve
-- **Participación en equipo:** cada familia participa con su apellido y un **apodo navideño** (sugerido o inventado), un escudo y un color.
-- **Acceso sin fricción:** sin correos ni contraseñas. Se entra con el enlace de invitación, se elige la casa y la persona, y se escribe un **PIN de 4 dígitos**.
+- **Cada familia, su propia Navidad:** quien la crea recibe un código y un QR para invitar. Nadie ve nada de otra familia.
+- **Participación en equipo:** cada casa participa con su apellido y un **apodo navideño** (sugerido o inventado), un escudo y un color.
+- **Acceso sin fricción:** sin correos ni contraseñas. Se entra con el QR o el código, se elige la casa y la persona, y se escribe un **PIN de 4 dígitos**.
 - **Tres preguntas en la primera pantalla:** cuándo y dónde, quién va, y qué te toca a ti.
 
 ---
@@ -35,27 +36,30 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 | Ruta | Qué hace |
 | :--- | :--- |
 | `/bienvenida` | 3 pantallas con gesto de deslizar y estela de escarcha |
-| `/login` | Código de invitación, elegir casa y persona, PIN; registro de familia en 3 pasos |
+| `/login` | Crear la Navidad de tu familia, o entrar con código: elegir casa y persona, PIN |
 | `/` | Inicio: fecha y lugar con mapa, **Lo tuyo**, quién va, avisos y fotos |
+| `/invitacion` | Mandar el enlace por WhatsApp, Messenger u otra app; o enseñar el QR |
 | `/compras` | La lista: apartar, marcar comprado y mandar el costo a gastos |
-| `/intercambio` | Amigo secreto: apuntarse, lista de deseos, abrir la caja de regalo |
+| `/intercambio` | Amigo secreto: cada quien confirma (o alguien de su casa por él), solo los confirmados entran al sorteo, y listas de regalos sin límite |
 | `/fotos` | Cámara con marco navideño en vivo, subir de la galería (con marco), álbum, compartir y portada |
 | `/reunion` | La noche: quién va de tu casa, plan por horas y resumen de asistencia |
-| `/actividades` | Juegos y materiales que hacen falta (sin votaciones este año) |
+| `/actividades` | Juegos y materiales que hacen falta |
 | `/gastos` | Total, cuánto toca por adulto y cómo quedar a mano |
-| `/playlist` | Buscar canciones, escuchar muestras, corazones y Spotify opcional |
-| `/admin` | Organizador: invitar, datos de la fiesta y familias con sus PIN |
+| `/playlist` | Canciones de la familia con muestras y corazones, explicación de cómo funciona y el enlace de su propia playlist |
+| `/admin` | Organizador: invitar, datos de la fiesta, familias con sus PIN y borrar la celebración |
+| `/privacidad` | Aviso de privacidad en palabras sencillas |
 
 ---
 
 ## 4. Seguridad
 
-- Sin el **código de invitación** no se puede ver la lista de familias, registrarse ni entrar. Durante las pruebas se puede apagar con `INVITE_REQUIRED=false` en la API (la web entonces va directo a elegir casa); hay que volver a encenderlo antes de compartir la web.
-- Sin sesión solo se ve el nombre y la fecha de la fiesta. La dirección y los nombres requieren entrar.
-- Límite de intentos: tras varios PIN equivocados se bloquea 10 minutos.
-- Solo el organizador ve los PIN, cambia los datos de la fiesta y hace el sorteo.
-- Cada familia solo anota gastos a su nombre.
-- Los enlaces de las fotos van firmados; en Cloudinary el nombre es al azar e imposible de adivinar.
+- Cada celebración tiene su **código de invitación**; sin él no se ve nada. Todo lo guardado pertenece a una celebración y la API nunca mezcla dos (probado con 105 intentos de ver, cambiar y borrar cosas de otra familia).
+- Límite de intentos para PIN y códigos equivocados, y para crear celebraciones.
+- Solo el organizador ve los PIN, cambia los datos de la fiesta, hace el sorteo y puede borrar todo.
+- En el amigo secreto, alguien de la misma casa puede ver a quién le toca a un familiar que no usa celular. Nadie más, ni el organizador.
+- Cada quien puede agregar personas a su propia casa, pero no nombrar organizadores.
+- Al pegar un enlace de tienda, la API solo visita direcciones públicas de internet.
+- Los enlaces de las fotos van firmados; en Cloudinary el nombre es al azar.
 - En producción la API no arranca sin `JWT_SECRET`.
 
 ---
@@ -64,12 +68,13 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 
 | Componente | Tecnología | Estado | Repositorio |
 | :--- | :--- | :--- | :--- |
-| **Web** | Angular 21 + Tailwind CSS v4 | Compila y pasa pruebas | `edro280195-afk/xmass-2026` |
-| **API** | NestJS 12 + Drizzle ORM | Compila y pasa pruebas | `edro280195-afk/xmass-api` |
-| **Base de datos** | PostgreSQL en Neon | Limpiada el 10-dic-2026: solo queda la cuenta del organizador | Credenciales solo en `.env` |
-| **Fotos** | Cloudinary | Programado; falta poner `CLOUDINARY_URL` | Pasos en [README.md](./README.md) |
-| **Spotify** | Spotify Web API | Falta autorizar la cuenta desde la pantalla de Música | |
-| **Publicación** | Vercel + hosting de Node | Preparada, **todavía no publicada** | Pasos en [README.md](./README.md) |
+| **Web** | Angular 21 + Tailwind CSS v4 + app instalable | Publicada en Vercel | `edro280195-afk/xmass-2026` |
+| **API** | NestJS 12 + Drizzle ORM | Publicada en Render | `edro280195-afk/xmass-api` |
+| **Base de datos** | PostgreSQL en Neon | Se actualiza sola al arrancar la API, sin borrar datos | Credenciales solo en `.env` |
+| **Fotos** | Cloudinary | Configurado | Pasos en [README.md](./README.md) |
+| **Música** | Catálogo público de Apple para buscar | No necesita cuentas ni llaves | |
+
+Por qué no se usa la cuenta de Spotify: Spotify solo deja conectar 5 personas a una app como esta y pide que el dueño pague Premium. Cada familia puede pegar el enlace de su propia playlist.
 
 ---
 
@@ -90,9 +95,7 @@ Cada uno escribe "Navidad 2026" y el apodo de la familia que toma la foto.
 
 ## 7. Pendientes
 
-- Poner `CLOUDINARY_URL` para las fotos.
-- Publicar la API y la web (ver README).
-- Probar la cámara en un celular real (hace falta que la web esté publicada con `https`).
-- Registrar a las familias, poner la dirección real, armar el plan de la noche y subir la foto de portada.
-- Mandar la invitación por WhatsApp y hacer el sorteo cuando todos se apunten.
-- Autorizar Spotify (opcional).
+- Probar en celulares reales: la cámara, instalar la app (Android e iPhone) y compartir un producto desde Mercado Libre o Amazon hacia la app (solo funciona en Android).
+- Poner un contacto responsable en el aviso de privacidad antes de repartirla.
+- Borrar de Render las variables que ya no se usan (`INVITE_REQUIRED`, `SPOTIFY_*`).
+- Mercado Libre no deja tomar la foto del producto: la persona puede ponerle una propia.

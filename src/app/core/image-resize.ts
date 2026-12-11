@@ -92,3 +92,9 @@ function scaledCopy(
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
+
+/** Foto de un regalo: basta con que se reconozca, así que se guarda más chica. */
+export async function loadWishPhoto(file: File): Promise<string> {
+  const photo = await loadPhoto(file);
+  return scaledCopy(photo, photo.width, photo.height, 1200).toDataURL('image/jpeg', 0.8);
+}

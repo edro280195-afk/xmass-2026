@@ -9,28 +9,32 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
 import { cleanName, errorMessage, firstName } from '../../core/format';
-import { getInviteCode, saveInviteCode } from '../../core/invite';
+import { clearInviteCode, getInviteCode, saveInviteCode } from '../../core/invite';
 import { AliasSuggestion, LoginFamily, PinMode } from '../../core/models';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { FAMILY_EMBLEMS, FestiveIconComponent } from '../../shared/festive-icon.component';
 import { FrostTrailComponent } from '../../shared/frost-trail.component';
 import { IconComponent } from '../../shared/icon.component';
 import { PinPadComponent } from '../../shared/pin-pad.component';
+import { PrivacyTextComponent } from '../../shared/privacy-text.component';
+import { SheetComponent } from '../../shared/sheet.component';
 import { FAMILY_COLORS } from '../../shared/shell.component';
 import { WinterSceneComponent } from '../../shared/winter-scene.component';
 
 type View =
   | 'loading'
   | 'offline'
+  | 'welcome'
   | 'code'
   | 'families'
   | 'who'
   | 'pin'
+  | 'new-event'
   | 'register-name'
   | 'register-people'
   | 'register-pin';
@@ -43,16 +47,19 @@ interface NewPerson {
 
 type LoginMember = LoginFamily['members'][number];
 
+const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
+
 @Component({
   selector: 'app-login',
   imports: [
     FormsModule,
-    RouterLink,
     FamilyAvatarComponent,
     FestiveIconComponent,
     FrostTrailComponent,
     IconComponent,
     PinPadComponent,
+    PrivacyTextComponent,
+    SheetComponent,
     WinterSceneComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,21 +99,42 @@ type LoginMember = LoginFamily['members'][number];
               </div>
             }
 
-            @case ('code') {
+            @case ('welcome') {
               <app-winter-scene
                 class="-mx-6 h-56 sm:mx-auto sm:w-full sm:max-w-sm [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_75%,transparent)]"
               />
-              <h1 class="title mt-3">Entra con tu invitación</h1>
+              <h1 class="title mt-3 !text-[2.75rem]">Su Navidad, en familia</h1>
               <p class="lede mt-3">
-                Abre el enlace que te mandaron por WhatsApp, o escribe aquí el código de la familia.
+                Quién va, qué lleva cada quien, el amigo secreto, las fotos y la música. Todo en un solo
+                lugar y sin pagar nada.
+              </p>
+              <div class="mt-auto grid gap-3 pt-8">
+                <button type="button" class="btn btn-primary" (click)="startCreating()">
+                  Crear la Navidad de mi familia
+                </button>
+                <button type="button" class="btn btn-secondary" (click)="go('code', 'next')">
+                  Ya me invitaron
+                </button>
+              </div>
+              <p class="meta mt-5 text-center">Un regalo para las familias de Nuevo Laredo.</p>
+              <button type="button" class="link self-center" (click)="showPrivacy.set(true)">
+                Cómo cuidamos tus datos
+              </button>
+            }
+
+            @case ('code') {
+              <h1 class="title mt-2">Entra con tu invitación</h1>
+              <p class="lede mt-3">
+                Apunta la cámara de tu celular al cuadro QR que te compartieron, o escribe aquí el código.
               </p>
               <form class="mt-6" (ngSubmit)="submitCode()">
                 <label class="field-label" for="invite-code">Código de invitación</label>
                 <input
                   id="invite-code"
                   name="code"
-                  class="field font-display text-center !text-3xl font-bold tracking-[0.3em] uppercase"
+                  class="field font-display text-center !text-3xl font-bold tracking-[0.2em] uppercase"
                   maxlength="9"
+                  placeholder="ABCD-2345"
                   autocomplete="off"
                   autocapitalize="characters"
                   spellcheck="false"
@@ -124,11 +152,14 @@ type LoginMember = LoginFamily['members'][number];
                   {{ busy() ? 'Revisando...' : 'Entrar' }}
                 </button>
               </form>
-              <a routerLink="/bienvenida" class="link mt-3 self-center">¿Qué es esto?</a>
+              <button type="button" class="link mt-6 self-center" (click)="startCreating()">
+                Mejor crear la Navidad de mi familia
+              </button>
             }
 
             @case ('families') {
-              <h1 class="title mt-2">¿De qué casa eres?</h1>
+              <p class="meta mt-2">{{ celebration() }}</p>
+              <h1 class="title mt-1">¿De qué casa eres?</h1>
               @if (families().length === 0) {
                 <p class="lede mt-3">Todavía no hay familias registradas. Estrena la lista.</p>
               }
@@ -158,6 +189,46 @@ type LoginMember = LoginFamily['members'][number];
                   (click)="startRegistration()"
                 >
                   Registrar a mi familia
+                </button>
+                <button type="button" class="link mx-auto mt-3 !flex" (click)="leaveInvitation()">
+                  Esta no es mi familia
+                </button>
+              </div>
+            }
+
+            @case ('new-event') {
+              <p class="meta">Paso 1 de 4</p>
+              <h1 class="title mt-1">Su celebración</h1>
+              <p class="lede mt-2">Solo la verán quienes ustedes inviten.</p>
+
+              <label class="field-label mt-6" for="event-title">¿Cómo le van a decir?</label>
+              <input
+                id="event-title"
+                class="field"
+                maxlength="60"
+                placeholder="Navidad de los López"
+                [ngModel]="eventTitle()"
+                (ngModelChange)="eventTitle.set($event)"
+              />
+
+              <label class="field-label mt-5" for="event-date">¿Cuándo se juntan?</label>
+              <input
+                id="event-date"
+                type="datetime-local"
+                class="field"
+                [ngModel]="eventDate()"
+                (ngModelChange)="eventDate.set($event)"
+              />
+              <p class="meta mt-2">El lugar y el plan de la noche los ponen después.</p>
+
+              <div class="mt-auto pt-8">
+                <button
+                  type="button"
+                  class="btn btn-primary w-full"
+                  [disabled]="!eventTitle().trim() || !eventDate()"
+                  (click)="startRegistration()"
+                >
+                  Siguiente
                 </button>
               </div>
             }
@@ -217,8 +288,8 @@ type LoginMember = LoginFamily['members'][number];
             }
 
             @case ('register-name') {
-              <p class="meta">Paso 1 de 3</p>
-              <h1 class="title mt-1">Presenta a tu familia</h1>
+              <p class="meta">{{ step(1) }}</p>
+              <h1 class="title mt-1">Presenta a tu casa</h1>
 
               <label class="field-label mt-6" for="family-name">¿Cómo se apellidan?</label>
               <input
@@ -302,7 +373,7 @@ type LoginMember = LoginFamily['members'][number];
             }
 
             @case ('register-people') {
-              <p class="meta">Paso 2 de 3</p>
+              <p class="meta">{{ step(2) }}</p>
               <h1 class="title mt-1">¿Quiénes son?</h1>
               <p class="lede mt-2">Anota a todos los de tu casa. La asistencia la confirman después.</p>
 
@@ -370,7 +441,7 @@ type LoginMember = LoginFamily['members'][number];
             }
 
             @case ('register-pin') {
-              <p class="meta text-center">Paso 3 de 3</p>
+              <p class="meta text-center">{{ step(3) }}</p>
               <h1 class="title mt-1 text-center">El PIN de tu casa</h1>
               <p class="lede mx-auto mt-2 max-w-xs text-center">
                 4 números que recuerden fácil. Con él entra cada quien desde su celular.
@@ -380,15 +451,24 @@ type LoginMember = LoginFamily['members'][number];
                 type="button"
                 class="btn btn-primary mt-6 w-full"
                 [disabled]="pin().length !== 4 || busy()"
-                (click)="createFamily()"
+                (click)="finishRegistration()"
               >
-                {{ busy() ? 'Creando...' : 'Listo, entrar' }}
+                {{ busy() ? 'Creando...' : creating() ? 'Crear mi Navidad' : 'Listo, entrar' }}
+              </button>
+              <button type="button" class="link mt-1 self-center" (click)="showPrivacy.set(true)">
+                Al continuar aceptas el aviso de privacidad
               </button>
             }
           }
         </div>
       </div>
     </div>
+
+    @if (showPrivacy()) {
+      <app-sheet title="Cómo cuidamos tus datos" (closed)="showPrivacy.set(false)">
+        <app-privacy-text />
+      </app-sheet>
+    }
   `,
 })
 export class LoginComponent implements OnInit {
@@ -405,8 +485,16 @@ export class LoginComponent implements OnInit {
   readonly motion = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
+  /** Se abre encima para no perder lo que ya llevan escrito. */
+  readonly showPrivacy = signal(false);
 
   readonly code = signal('');
+  /** Nombre de la celebración a la que lleva el código. */
+  readonly celebration = signal('');
+  /** true: está creando su propia celebración; false: se suma a una. */
+  readonly creating = signal(false);
+  readonly eventTitle = signal('');
+  readonly eventDate = signal(DEFAULT_EVENT_DATE);
   readonly families = signal<LoginFamily[]>([]);
   readonly pinMode = signal<PinMode>('FAMILY');
   readonly family = signal<LoginFamily | null>(null);
@@ -425,10 +513,17 @@ export class LoginComponent implements OnInit {
   readonly namedPeople = computed(() => this.people().filter((p) => p.name.trim()));
   readonly memberFirstName = computed(() => firstName(this.person()?.fullName));
   readonly canGoBack = computed(() =>
-    ['who', 'pin', 'register-name', 'register-people', 'register-pin'].includes(this.view()),
+    ['code', 'who', 'pin', 'new-event', 'register-name', 'register-people', 'register-pin'].includes(
+      this.view(),
+    ),
   );
 
   private nextPersonId = 2;
+
+  /** Al crear hay un paso más (el de la celebración) antes de los de la casa. */
+  step(homeStep: number): string {
+    return this.creating() ? `Paso ${homeStep + 1} de 4` : `Paso ${homeStep} de 3`;
+  }
 
   displayName(fullName: string): string {
     return cleanName(fullName);
@@ -440,26 +535,27 @@ export class LoginComponent implements OnInit {
       await this.router.navigate(['/']);
       return;
     }
-    // Siempre se intenta entrar: si la API ya no pide invitación, se va directo a las casas.
-    // La pantalla del código solo sale cuando la API la exige.
     await this.loadFamilies();
   }
 
   async loadFamilies(): Promise<void> {
     this.error.set('');
-    const hadCode = Boolean(getInviteCode());
+    // Sin invitación no hay nada que buscar: que elija crear la suya o escribir un código.
+    if (!getInviteCode()) {
+      this.view.set('welcome');
+      return;
+    }
     try {
       const res = await this.api.getLoginFamilies();
+      this.celebration.set(res.event.title);
       this.families.set(res.families);
       this.pinMode.set(res.pinMode);
       this.view.set('families');
     } catch (error) {
-      const needsCode =
+      const badCode =
         error instanceof HttpErrorResponse && (error.status === 401 || error.status === 429);
-      // Sin código guardado, el 401 solo significa "falta la invitación": no se regaña.
-      const firstVisit = !hadCode && error instanceof HttpErrorResponse && error.status === 401;
-      this.error.set(firstVisit ? '' : errorMessage(error, 'Intenta de nuevo en un momento.'));
-      this.view.set(needsCode ? 'code' : 'offline');
+      this.error.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
+      this.view.set(badCode ? 'code' : 'offline');
     }
   }
 
@@ -510,6 +606,17 @@ export class LoginComponent implements OnInit {
     }
   }
 
+  startCreating(): void {
+    this.creating.set(true);
+    this.go('new-event', 'next');
+  }
+
+  leaveInvitation(): void {
+    clearInviteCode();
+    this.code.set('');
+    this.go('welcome', 'prev');
+  }
+
   startRegistration(): void {
     this.go('register-name', 'next');
     if (this.suggestions().length === 0) void this.loadSuggestions();
@@ -547,25 +654,37 @@ export class LoginComponent implements OnInit {
     this.go('register-pin', 'next');
   }
 
-  async createFamily(): Promise<void> {
+  async finishRegistration(): Promise<void> {
     if (this.pin().length !== 4) return;
     const named = this.namedPeople();
+    const home = {
+      name: this.familyName().trim(),
+      alias: this.alias().trim(),
+      avatarEmoji: this.emblem(),
+      accentColor: this.color(),
+      pin: this.pin(),
+      members: named.map((p) => ({ fullName: p.name.trim(), isAdult: p.isAdult })),
+      selectedMemberIndex: Math.max(0, named.findIndex((p) => p.id === this.meId())),
+    };
+
     this.busy.set(true);
     this.error.set('');
     try {
-      await this.auth.registerFamily({
-        name: this.familyName().trim(),
-        alias: this.alias().trim(),
-        avatarEmoji: this.emblem(),
-        accentColor: this.color(),
-        pin: this.pin(),
-        members: named.map((p) => ({ fullName: p.name.trim(), isAdult: p.isAdult })),
-        selectedMemberIndex: Math.max(0, named.findIndex((p) => p.id === this.meId())),
-      });
-      this.feedback.success('Tu familia ya está en la lista');
-      await this.router.navigate(['/']);
+      if (this.creating()) {
+        await this.auth.createCelebration({
+          ...home,
+          title: this.eventTitle().trim(),
+          eventDate: new Date(this.eventDate()).toISOString(),
+        });
+        // Lo primero que toca: invitar a los demás.
+        await this.router.navigate(['/invitacion'], { queryParams: { nueva: 1 } });
+      } else {
+        await this.auth.registerFamily(home);
+        this.feedback.success('Tu casa ya está en la lista');
+        await this.router.navigate(['/']);
+      }
     } catch (error) {
-      this.error.set(errorMessage(error, 'No se pudo crear la familia.'));
+      this.error.set(errorMessage(error, 'No se pudo completar el registro.'));
     } finally {
       this.busy.set(false);
     }
@@ -573,6 +692,11 @@ export class LoginComponent implements OnInit {
 
   back(): void {
     switch (this.view()) {
+      case 'code':
+      case 'new-event':
+        this.creating.set(false);
+        this.go('welcome', 'prev');
+        break;
       case 'who':
         this.go('families', 'prev');
         break;
@@ -580,7 +704,7 @@ export class LoginComponent implements OnInit {
         this.go((this.family()?.members.length ?? 0) > 1 ? 'who' : 'families', 'prev');
         break;
       case 'register-name':
-        this.go('families', 'prev');
+        this.go(this.creating() ? 'new-event' : 'families', 'prev');
         break;
       case 'register-people':
         this.go('register-name', 'prev');

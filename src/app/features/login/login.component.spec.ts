@@ -31,47 +31,47 @@ async function settle(fixture: ReturnType<typeof setup>) {
   fixture.detectChanges();
 }
 
-describe('LoginComponent: código de invitación', () => {
+const textOf = (fixture: ReturnType<typeof setup>) =>
+  (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+describe('LoginComponent: entrada', () => {
   beforeEach(() => {
     // jsdom no dibuja en canvas; la nieve no es parte de lo que se prueba aquí.
     HTMLCanvasElement.prototype.getContext = () => null;
     localStorage.clear();
   });
 
-  it('va directo a elegir casa cuando la API ya no pide el código', async () => {
-    const getLoginFamilies = vi.fn(async () => ({
-      pinMode: 'FAMILY',
-      hasGlobalPin: false,
-      families: [],
-    }));
+  it('sin invitación ofrece crear una Navidad o escribir un código', async () => {
+    const getLoginFamilies = vi.fn(async () => ({}));
     const fixture = setup(getLoginFamilies);
     fixture.detectChanges();
     await settle(fixture);
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(getLoginFamilies).toHaveBeenCalledTimes(1);
-    expect(fixture.componentInstance.view()).toBe('families');
-    expect(text).toContain('¿De qué casa eres?');
-    expect(text).not.toContain('Código de invitación');
+    expect(fixture.componentInstance.view()).toBe('welcome');
+    expect(textOf(fixture)).toContain('Crear la Navidad de mi familia');
+    expect(textOf(fixture)).toContain('Ya me invitaron');
+    expect(getLoginFamilies).not.toHaveBeenCalled();
   });
 
-  it('muestra la pantalla del código, sin regañar, si la API lo exige y no hay uno guardado', async () => {
-    const unauthorized = new HttpErrorResponse({
-      status: 401,
-      error: { message: 'Necesitas el código de invitación de la familia' },
-    });
-    const fixture = setup(vi.fn(async () => Promise.reject(unauthorized)));
+  it('con invitación va directo a elegir casa y dice de qué celebración es', async () => {
+    localStorage.setItem(INVITE_KEY, 'ABCD2345');
+    const fixture = setup(
+      vi.fn(async () => ({
+        event: { title: 'Navidad de los López' },
+        pinMode: 'FAMILY',
+        hasGlobalPin: false,
+        families: [],
+      })),
+    );
     fixture.detectChanges();
     await settle(fixture);
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(fixture.componentInstance.view()).toBe('code');
-    expect(fixture.componentInstance.error()).toBe('');
-    expect(text).toContain('Código de invitación');
+    expect(fixture.componentInstance.view()).toBe('families');
+    expect(textOf(fixture)).toContain('Navidad de los López');
   });
 
-  it('avisa que el código es incorrecto si había uno guardado y la API lo rechaza', async () => {
-    localStorage.setItem(INVITE_KEY, 'ABC234');
+  it('avisa que el código es incorrecto si la API lo rechaza', async () => {
+    localStorage.setItem(INVITE_KEY, 'ABCD2345');
     const unauthorized = new HttpErrorResponse({
       status: 401,
       error: { message: 'Ese código de invitación no es correcto' },

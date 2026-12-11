@@ -9,13 +9,21 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
 import { errorMessage, firstName } from '../../core/format';
 import { PlaylistResponse, PlaylistTrack, SearchTrackResult } from '../../core/models';
+import { musicServiceName, playlistEmbed, searchSongs } from '../../core/music';
 import { IconComponent } from '../../shared/icon.component';
+
+/** Recuerda que ya leyeron cómo funciona, para no repetirlo cada vez. */
+const HELP_SEEN_KEY = 'xmass2026_music_help';
+
+interface Player {
+  src: SafeResourceUrl;
+  height: number;
+}
 
 @Component({
   selector: 'app-playlist',
@@ -24,7 +32,37 @@ import { IconComponent } from '../../shared/icon.component';
   template: `
     <div class="page">
       <h1 class="title rise">La música</h1>
-      <p class="lede rise mt-2" style="--i: 1">Pon las canciones que no pueden faltar esa noche.</p>
+      <p class="lede rise mt-2" style="--i: 1">
+        Aquí juntan las canciones que quieren oír en la fiesta. No necesitan Spotify ni ninguna cuenta.
+      </p>
+
+      @if (helpOpen()) {
+        <section class="panel animate-fade-in mt-5 p-5" aria-labelledby="help-title">
+          <h2 id="help-title" class="heading !text-xl">Así funciona</h2>
+          <ol class="mt-4 space-y-4">
+            @for (step of helpSteps; track step.title) {
+              <li class="flex gap-3.5">
+                <span
+                  class="font-display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-lg font-bold text-night-900"
+                  aria-hidden="true"
+                >{{ $index + 1 }}</span>
+                <div class="min-w-0">
+                  <p class="font-bold">{{ step.title }}</p>
+                  <p class="meta mt-0.5">{{ step.text }}</p>
+                </div>
+              </li>
+            }
+          </ol>
+          <p class="mt-4 border-t border-glacier-200/15 pt-4 text-sm leading-relaxed">
+            <strong class="text-snow">La página no pone la música sola.</strong>
+            Aquí se apunta qué quieren oír, como una lista del súper. La música la pone una persona
+            desde su celular, con Spotify o YouTube, conectado a la bocina.
+          </p>
+          <button type="button" class="btn btn-light mt-4 w-full" (click)="closeHelp()">Ya entendí</button>
+        </section>
+      } @else {
+        <button type="button" class="link mt-1" (click)="helpOpen.set(true)">¿Cómo funciona?</button>
+      }
 
       <form class="rise mt-5 flex gap-2" style="--i: 2" role="search" (ngSubmit)="search()">
         <input
@@ -101,107 +139,157 @@ import { IconComponent } from '../../shared/icon.component';
         </div>
       } @else if (data(); as d) {
         <section class="section" aria-labelledby="songs-title">
-          <div class="section-head">
-            <h2 id="songs-title" class="heading">Las de la familia</h2>
-            @if (d.playlistUrl) {
-              <a class="link" [href]="d.playlistUrl" target="_blank" rel="noopener">
-                Spotify
-                <app-icon name="external" size="h-4 w-4" />
-              </a>
-            }
-          </div>
+          <h2 id="songs-title" class="heading">Las de la familia</h2>
 
-          <ol class="rows">
-            @for (song of d.tracks; track song.id) {
-              <li class="row">
-                <button
-                  type="button"
-                  class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-glacier-200/10"
-                  [disabled]="!song.previewUrl"
-                  [attr.aria-label]="(playing() === song.previewUrl ? 'Pausar ' : 'Escuchar ') + song.title"
-                  (click)="togglePreview(song.previewUrl)"
-                >
-                  @if (song.albumArtUrl) {
-                    <img [src]="song.albumArtUrl" alt="" loading="lazy" class="h-full w-full object-cover" />
-                  }
-                  @if (song.previewUrl) {
-                    <span class="absolute inset-0 grid place-items-center bg-night-950/45">
-                      <app-icon [name]="playing() === song.previewUrl ? 'pause' : 'play'" [filled]="true" />
-                    </span>
-                  }
-                </button>
-                <div class="min-w-0 flex-1">
-                  <p class="truncate font-bold">{{ song.title }}</p>
-                  <p class="meta truncate">{{ song.artist }}</p>
-                  <p class="meta truncate">La puso {{ addedBy(song) }}</p>
-                </div>
-                @if (canDelete(song)) {
-                  <button type="button" class="icon-btn -mr-2" [attr.aria-label]="'Quitar ' + song.title" (click)="remove(song)">
-                    <app-icon name="trash" />
+          <ol class="rows mt-1">
+            @for (song of songs(); track song.id) {
+              <li>
+                <div class="row">
+                  <button
+                    type="button"
+                    class="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-glacier-200/10"
+                    [disabled]="!song.previewUrl"
+                    [attr.aria-label]="(playing() === song.previewUrl ? 'Pausar ' : 'Escuchar ') + song.title"
+                    (click)="togglePreview(song.previewUrl)"
+                  >
+                    @if (song.albumArtUrl) {
+                      <img [src]="song.albumArtUrl" alt="" loading="lazy" class="h-full w-full object-cover" />
+                    }
+                    @if (song.previewUrl) {
+                      <span class="absolute inset-0 grid place-items-center bg-night-950/45">
+                        <app-icon [name]="playing() === song.previewUrl ? 'pause' : 'play'" [filled]="true" />
+                      </span>
+                    }
                   </button>
+                  <button
+                    type="button"
+                    class="min-h-11 min-w-0 flex-1 text-left"
+                    [attr.aria-expanded]="openSong() === song.id"
+                    (click)="toggleSong(song.id)"
+                  >
+                    <span class="block truncate font-bold">{{ song.title }}</span>
+                    <span class="meta block truncate">{{ song.artist }}</span>
+                    <span class="meta block truncate">La puso {{ addedBy(song) }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-bold transition active:scale-90"
+                    [class]="song.hasVoted ? 'text-berry-300' : 'text-frost'"
+                    [attr.aria-pressed]="song.hasVoted"
+                    [attr.aria-label]="'Me gusta ' + song.title + ', ' + song.votesCount + ' votos'"
+                    (click)="vote(song)"
+                  >
+                    <app-icon name="heart" [filled]="song.hasVoted" />
+                    @if (song.votesCount > 0) {
+                      {{ song.votesCount }}
+                    }
+                  </button>
+                </div>
+
+                @if (openSong() === song.id) {
+                  <div class="animate-fade-in flex flex-wrap items-center gap-x-5 pb-3 pl-16">
+                    <a class="link" [href]="youtubeSearch(song)" target="_blank" rel="noopener noreferrer">
+                      Completa en YouTube
+                      <app-icon name="external" size="h-4 w-4" />
+                    </a>
+                    <a class="link" [href]="spotifySearch(song)" target="_blank" rel="noopener noreferrer">
+                      En Spotify
+                      <app-icon name="external" size="h-4 w-4" />
+                    </a>
+                    @if (canDelete(song)) {
+                      <button type="button" class="link !text-berry-300" (click)="remove(song)">
+                        <app-icon name="trash" size="h-4 w-4" />
+                        Quitar
+                      </button>
+                    }
+                  </div>
                 }
-                <button
-                  type="button"
-                  class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-bold transition active:scale-90"
-                  [class]="song.hasVoted ? 'text-berry-300' : 'text-frost'"
-                  [attr.aria-pressed]="song.hasVoted"
-                  [attr.aria-label]="'Me gusta ' + song.title + ', ' + song.votesCount + ' votos'"
-                  (click)="vote(song)"
-                >
-                  <app-icon name="heart" [filled]="song.hasVoted" />
-                  @if (song.votesCount > 0) {
-                    {{ song.votesCount }}
-                  }
-                </button>
               </li>
             } @empty {
               <li class="lede py-4">Todavía no suena nada. Busca la primera arriba.</li>
             }
           </ol>
+          @if (d.tracks.length > 0) {
+            <p class="meta mt-3">
+              Las de más corazones van arriba. Toca el nombre de una canción para oírla completa en
+              YouTube o Spotify.
+            </p>
+          }
         </section>
 
-        @if (embedUrl(); as url) {
-          <section class="section" aria-label="Reproductor de Spotify">
-            <iframe
-              [src]="url"
-              title="Playlist de la familia en Spotify"
-              class="h-[22rem] w-full rounded-2xl border-0"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-            ></iframe>
+        @if (d.playlistUrl) {
+          <section class="section" aria-labelledby="playlist-title">
+            <h2 id="playlist-title" class="heading">La playlist para la fiesta</h2>
+            <p class="meta mt-1">
+              Aquí puedes oír un adelanto. Para ponerla completa en la bocina, ábrela en {{ serviceName() }}.
+            </p>
+            @if (embed(); as player) {
+              <iframe
+                title="Playlist de la familia"
+                class="mt-3 w-full rounded-2xl border-0"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                referrerpolicy="strict-origin-when-cross-origin"
+                loading="lazy"
+                [src]="player.src"
+                [style.height.px]="player.height"
+              ></iframe>
+            }
+            <a class="btn btn-secondary mt-3 w-full" [href]="d.playlistUrl" target="_blank" rel="noopener noreferrer">
+              Abrir en {{ serviceName() }}
+              <app-icon name="external" size="h-4 w-4" />
+            </a>
           </section>
         }
 
         @if (auth.isAdmin()) {
-          <section class="section" aria-labelledby="spotify-title">
-            <h2 id="spotify-title" class="heading !text-xl">Solo para quien organiza</h2>
-            <p class="meta mt-1">{{ spotifyText() }}</p>
-
-            @if (d.spotifyConnected) {
-              <button type="button" class="btn btn-secondary mt-4 w-full" (click)="sync()">
-                <app-icon name="refresh" />
-                Mandar a Spotify lo que falte
-              </button>
-            } @else if (d.spotifyConfigured) {
-              <button type="button" class="btn btn-secondary mt-4 w-full" (click)="connect()">Conectar con Spotify</button>
+          <section class="section" aria-labelledby="link-title">
+            <h2 id="link-title" class="heading !text-xl">
+              {{ d.playlistUrl ? 'Cambiar la playlist' : '¿Quieren que suene todo seguido?' }}
+            </h2>
+            @if (!d.playlistUrl) {
+              <p class="meta mt-1">
+                Es opcional y lo hace una sola persona, la que va a poner la música:
+              </p>
+              <ol class="mt-3 list-decimal space-y-2 pl-5 text-[0.9375rem] leading-relaxed">
+                <li>Abre Spotify en tu celular (sirve la cuenta gratis) y crea una playlist nueva.</li>
+                <li>Agrégale las canciones que pidió la familia.</li>
+                <li>
+                  Dentro de tu playlist toca los tres puntos, luego <strong>Compartir</strong> y
+                  <strong>Copiar enlace</strong>.
+                </li>
+                <li>Regresa aquí, pega el enlace abajo y toca <strong>Usar</strong>.</li>
+              </ol>
+              @if (d.tracks.length > 0) {
+                <button type="button" class="link mt-1" (click)="copySongs()">
+                  <app-icon name="copy" size="h-4 w-4" />
+                  Copiar los nombres de las canciones
+                </button>
+              }
             }
-
-            <form class="mt-4" (ngSubmit)="saveUrl()">
-              <label class="field-label" for="playlist-url">Enlace de una playlist de Spotify</label>
-              <div class="flex gap-2">
-                <input
-                  id="playlist-url"
-                  name="url"
-                  type="url"
-                  class="field"
-                  placeholder="https://open.spotify.com/playlist/..."
-                  [ngModel]="playlistUrl()"
-                  (ngModelChange)="playlistUrl.set($event)"
-                />
-                <button type="submit" class="btn btn-secondary shrink-0" [disabled]="!playlistUrl().trim()">Usar</button>
-              </div>
+            <form class="mt-3 flex gap-2" (ngSubmit)="saveLink(link())">
+              <input
+                name="url"
+                class="field"
+                inputmode="url"
+                aria-label="Enlace de la playlist"
+                placeholder="Pega el enlace"
+                [ngModel]="link()"
+                (ngModelChange)="link.set($event)"
+              />
+              <button type="submit" class="btn btn-secondary shrink-0" [disabled]="saving() || !link().trim()">Usar</button>
             </form>
+            <p class="meta mt-2">También sirve un enlace de YouTube, Apple Music o Deezer.</p>
+            @if (d.playlistUrl) {
+              <button type="button" class="link mt-1" [disabled]="saving()" (click)="saveLink('')">
+                Quitar la playlist
+              </button>
+            }
           </section>
+        } @else if (!d.playlistUrl && d.tracks.length > 0) {
+          <p class="meta section">
+            Si alguien arma una playlist con estas canciones, que le pase el enlace a quien organiza y
+            aparecerá aquí para todos.
+          </p>
         }
       }
     </div>
@@ -212,7 +300,6 @@ export class PlaylistComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly route = inject(ActivatedRoute);
 
   readonly data = signal<PlaylistResponse | null>(null);
   readonly loadError = signal('');
@@ -220,52 +307,79 @@ export class PlaylistComponent implements OnInit, OnDestroy {
   readonly results = signal<SearchTrackResult[] | null>(null);
   readonly searching = signal(false);
   readonly adding = signal(false);
+  readonly saving = signal(false);
   readonly playing = signal('');
-  readonly playlistUrl = signal('');
+  readonly openSong = signal('');
+  readonly link = signal('');
+  readonly helpOpen = signal(localStorage.getItem(HELP_SEEN_KEY) !== '1');
+
+  readonly helpSteps = [
+    {
+      title: 'Pide tus canciones',
+      text: 'Escribe el nombre en el buscador y toca el botón +. Puedes oír un pedacito antes.',
+    },
+    {
+      title: 'Dale corazón a las mejores',
+      text: 'Las que más corazones junten suben hasta arriba de la lista.',
+    },
+    {
+      title: 'En la fiesta, alguien las pone',
+      text: 'Abre las canciones en YouTube o Spotify, o arma una playlist y pega aquí su enlace.',
+    },
+  ];
+
+  /** Las más queridas primero; en empate, la más nueva (así las manda el servidor). */
+  readonly songs = computed(() =>
+    [...(this.data()?.tracks ?? [])].sort((a, b) => b.votesCount - a.votesCount),
+  );
 
   /** Un solo reproductor: al tocar otra canción, la anterior se calla. */
-  private readonly player = new Audio();
+  private readonly audio = new Audio();
 
-  private readonly playlistId = computed(() => this.data()?.playlistId ?? null);
-  readonly embedUrl = computed<SafeResourceUrl | null>(() => {
-    const id = this.playlistId();
-    // El identificador de Spotify solo tiene letras y números.
-    if (!id || !/^[A-Za-z0-9]+$/.test(id)) return null;
-    return this.sanitizer.bypassSecurityTrustResourceUrl(
-      `https://open.spotify.com/embed/playlist/${id}?utm_source=generator&theme=0`,
-    );
-  });
-
-  readonly spotifyText = computed(() => {
-    const d = this.data();
-    if (d?.spotifyConnected) return 'Spotify está conectado: cada canción nueva se agrega sola.';
-    if (d?.spotifyConfigured) return 'Conecta tu cuenta una vez y la playlist se arma sola.';
-    return 'El buscador ya funciona. Si tienen una playlist en Spotify, pega su enlace para escucharla aquí.';
+  private readonly playlistUrl = computed(() => this.data()?.playlistUrl ?? '');
+  readonly serviceName = computed(() => musicServiceName(this.playlistUrl()));
+  readonly embed = computed<Player | null>(() => {
+    const embed = playlistEmbed(this.playlistUrl());
+    if (!embed) return null;
+    return {
+      src: this.sanitizer.bypassSecurityTrustResourceUrl(embed.src),
+      height: embed.height,
+    };
   });
 
   async ngOnInit(): Promise<void> {
-    this.player.addEventListener('ended', () => this.playing.set(''));
-
-    const spotify = this.route.snapshot.queryParamMap.get('spotify');
-    if (spotify === 'connected') this.feedback.success('Spotify quedó conectado');
-    else if (spotify === 'error') this.feedback.error(null, 'No se pudo conectar con Spotify');
-    else if (spotify === 'cancelled') this.feedback.error(null, 'Cancelaste la conexión con Spotify');
-
+    this.audio.addEventListener('ended', () => this.playing.set(''));
     await this.load();
   }
 
   ngOnDestroy(): void {
-    this.player.pause();
+    this.audio.pause();
   }
 
   async load(): Promise<void> {
     this.loadError.set('');
     try {
-      const data = await this.api.getPlaylist();
-      this.data.set(data);
-      this.playlistUrl.set(data.playlistUrl ?? '');
+      await this.refresh();
+      this.link.set(this.playlistUrl());
     } catch (error) {
       this.loadError.set(errorMessage(error, 'No se pudo cargar la música.'));
+    }
+  }
+
+  closeHelp(): void {
+    localStorage.setItem(HELP_SEEN_KEY, '1');
+    this.helpOpen.set(false);
+  }
+
+  async copySongs(): Promise<void> {
+    const text = this.songs()
+      .map((song) => `${song.title} - ${song.artist}`)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      this.feedback.success('Lista copiada');
+    } catch (error) {
+      this.feedback.error(error, 'No se pudo copiar la lista');
     }
   }
 
@@ -278,33 +392,44 @@ export class PlaylistComponent implements OnInit, OnDestroy {
     const query = this.query().trim();
     if (!query) return;
     this.searching.set(true);
-    await this.feedback.run(async () => {
-      this.results.set((await this.api.searchTracks(query)).results);
-    });
+    try {
+      this.results.set(await searchSongs(query));
+    } catch (error) {
+      this.feedback.error(error, 'No pudimos buscar. Revisa tu internet e intenta de nuevo.');
+    }
     this.searching.set(false);
   }
 
   togglePreview(url: string): void {
     if (!url) return;
     if (this.playing() === url) {
-      this.player.pause();
+      this.audio.pause();
       this.playing.set('');
       return;
     }
-    this.player.src = url;
+    this.audio.src = url;
     this.playing.set(url);
-    this.player.play().catch(() => {
+    this.audio.play().catch(() => {
       this.playing.set('');
       this.feedback.error(null, 'No se pudo reproducir esa canción');
     });
   }
 
+  toggleSong(id: string): void {
+    this.openSong.update((open) => (open === id ? '' : id));
+  }
+
+  youtubeSearch(song: PlaylistTrack): string {
+    return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.title} ${song.artist}`)}`;
+  }
+
+  spotifySearch(song: PlaylistTrack): string {
+    return `https://open.spotify.com/search/${encodeURIComponent(`${song.title} ${song.artist}`)}`;
+  }
+
   alreadyAdded(result: SearchTrackResult): boolean {
-    return (this.data()?.tracks ?? []).some(
-      (t) =>
-        (result.spotifyTrackId && t.spotifyTrackId === result.spotifyTrackId) ||
-        (t.title === result.title && t.artist === result.artist),
-    );
+    const key = (t: SearchTrackResult) => `${t.title}|${t.artist}`.toLowerCase();
+    return (this.data()?.tracks ?? []).some((track) => key(track) === key(result));
   }
 
   addedBy(song: PlaylistTrack): string {
@@ -316,10 +441,9 @@ export class PlaylistComponent implements OnInit, OnDestroy {
   }
 
   async add(result: SearchTrackResult): Promise<void> {
-    const { source: _source, ...track } = result;
     this.adding.set(true);
     await this.feedback.run(async () => {
-      await this.api.addTrack(track);
+      await this.api.addTrack(result);
       await this.refresh();
     }, 'Agregada a la lista');
     this.adding.set(false);
@@ -345,30 +469,17 @@ export class PlaylistComponent implements OnInit, OnDestroy {
     });
   }
 
-  async connect(): Promise<void> {
-    await this.feedback.run(async () => {
-      window.location.href = (await this.api.getSpotifyAuthUrl()).url;
-    });
-  }
-
-  async sync(): Promise<void> {
-    let message = '';
-    const done = await this.feedback.run(async () => {
-      const res = await this.api.syncSpotifyTracks();
-      message =
-        res.totalPending === 0
-          ? 'No faltaba ninguna'
-          : `Se mandaron ${res.syncedCount} de ${res.totalPending}`;
-      await this.refresh();
-    });
-    if (done) this.feedback.success(message);
-  }
-
-  async saveUrl(): Promise<void> {
-    await this.feedback.run(async () => {
-      await this.api.linkSpotifyPlaylistUrl(this.playlistUrl().trim());
-      await this.refresh();
-    }, 'Playlist guardada');
+  async saveLink(url: string): Promise<void> {
+    this.saving.set(true);
+    await this.feedback.run(
+      async () => {
+        await this.api.setPlaylistLink(url.trim());
+        await this.refresh();
+        this.link.set(this.playlistUrl());
+      },
+      url.trim() ? 'Playlist guardada' : 'Playlist quitada',
+    );
+    this.saving.set(false);
   }
 
   private async refresh(): Promise<void> {

@@ -1,15 +1,37 @@
 {
+  "id": "/",
   "name": "Navidad 2026",
   "short_name": "Navidad",
-  "description": "La Nochebuena de la familia",
+  "description": "La Nochebuena de tu familia: quién va, qué lleva cada quien, el amigo secreto, las fotos y la música.",
   "lang": "es-MX",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#03091a",
   "theme_color": "#03091a",
+  "categories": ["social", "lifestyle"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "Mi lista de regalos",
+      "url": "/intercambio",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Fotos",
+      "url": "/fotos",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
+  "share_target": {
+    "action": "/compartir",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

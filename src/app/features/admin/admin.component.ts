@@ -4,16 +4,18 @@ import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
-import { cleanName, errorMessage, firstName, joinNames } from '../../core/format';
-import { inviteLink, saveInviteCode, whatsappInviteUrl } from '../../core/invite';
+import { cleanName, errorMessage, eventDateLabels, firstName, joinNames } from '../../core/format';
+import { clearInviteCode, saveInviteCode } from '../../core/invite';
 import { EventConfig, FamilyGroup, ItineraryItem, Member, PinMode } from '../../core/models';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
+import { InviteCardComponent } from '../../shared/invite-card.component';
 import { SheetComponent } from '../../shared/sheet.component';
 
 type Tab = 'invitar' | 'fiesta' | 'familias';
 
 interface EventForm {
+  title: string;
   dateTime: string;
   locationName: string;
   locationAddress: string;
@@ -42,7 +44,7 @@ function realLink(url: string): string {
 
 @Component({
   selector: 'app-admin',
-  imports: [FormsModule, FamilyAvatarComponent, IconComponent, SheetComponent],
+  imports: [FormsModule, FamilyAvatarComponent, IconComponent, InviteCardComponent, SheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -65,29 +67,17 @@ function realLink(url: string): string {
       } @else {
         @switch (tab()) {
           @case ('invitar') {
-            <section class="animate-fade-in mt-8">
-              <p class="lede">
-                Quien tenga este enlace puede entrar y registrar a su casa. Mándalo solo a la familia.
-              </p>
-
+            <section class="animate-fade-in mt-6">
               @if (inviteCode(); as code) {
-                <div class="panel mt-5 px-5 py-6 text-center">
-                  <p class="meta">Código de la familia</p>
-                  <p class="font-display mt-1 text-4xl font-bold tracking-[0.2em]">{{ code }}</p>
-                </div>
-                <a class="btn btn-primary mt-5 w-full" [href]="shareUrl(code)" target="_blank" rel="noopener">
-                  <app-icon name="chat" />
-                  Mandar por WhatsApp
-                </a>
-                <button type="button" class="btn btn-secondary mt-2.5 w-full" (click)="copy(linkFor(code), 'Enlace copiado')">
-                  <app-icon name="copy" />
-                  Copiar enlace
-                </button>
-                <button type="button" class="link mt-3" [disabled]="saving()" (click)="newCode()">
+                <app-invite-card [code]="code" [title]="event()!.title" [dateText]="inviteDate()" />
+                <p class="meta mt-4">
+                  Quien tenga este código puede entrar y registrar a su casa. Compártelo solo con la familia.
+                </p>
+                <button type="button" class="link mt-1" [disabled]="saving()" (click)="newCode()">
                   Cambiar el código
                 </button>
               } @else {
-                <button type="button" class="btn btn-primary mt-5 w-full" [disabled]="saving()" (click)="newCode()">
+                <button type="button" class="btn btn-primary w-full" [disabled]="saving()" (click)="newCode()">
                   Crear código de invitación
                 </button>
               }
@@ -116,7 +106,10 @@ function realLink(url: string): string {
           @case ('fiesta') {
             @if (form(); as f) {
               <form class="animate-fade-in mt-8" (ngSubmit)="saveEvent()">
-                <h2 class="heading">Cuándo y dónde</h2>
+                <label class="field-label" for="ev-title">Nombre de la celebración</label>
+                <input id="ev-title" name="title" class="field" maxlength="60" [ngModel]="f.title" (ngModelChange)="patch({ title: $event })" />
+
+                <h2 class="heading section">Cuándo y dónde</h2>
                 <label class="field-label mt-4" for="ev-date">Fecha y hora</label>
                 <input id="ev-date" name="date" type="datetime-local" class="field" [ngModel]="f.dateTime" (ngModelChange)="patch({ dateTime: $event })" />
 
@@ -173,6 +166,11 @@ function realLink(url: string): string {
                 <button type="submit" class="btn btn-primary mt-6 w-full" [disabled]="saving() || !!formProblem()">
                   {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
                 </button>
+
+                <button type="button" class="link mt-12 !text-berry-300" [disabled]="saving()" (click)="deleteCelebration()">
+                  <app-icon name="trash" />
+                  Borrar toda la celebración
+                </button>
               </form>
             }
           }
@@ -197,7 +195,7 @@ function realLink(url: string): string {
                     </button>
                   </li>
                 } @empty {
-                  <li class="lede py-4">Todavía no hay familias. Manda la invitación o agrégalas tú.</li>
+                  <li class="lede py-4">Todavía no hay familias. Comparte la invitación o agrégalas tú.</li>
                 }
               </ul>
             </section>
@@ -291,8 +289,6 @@ export class AdminComponent implements OnInit {
   private readonly feedback = inject(FeedbackService);
   private readonly route = inject(ActivatedRoute);
 
-  readonly shareUrl = whatsappInviteUrl;
-  readonly linkFor = inviteLink;
   readonly name = (person: Member) => cleanName(person.fullName);
 
   readonly tab = signal<Tab>('invitar');
@@ -311,6 +307,12 @@ export class AdminComponent implements OnInit {
   readonly newPeople = signal('');
 
   readonly inviteCode = computed(() => this.event()?.inviteCode ?? '');
+  readonly inviteDate = computed(() => {
+    const ev = this.event();
+    if (!ev) return '';
+    const labels = eventDateLabels(ev.eventDate);
+    return `${labels.weekdayAndDay} ${labels.month}, ${labels.time}`;
+  });
   readonly editing = computed(
     () => this.families().find((f) => f.id === this.editingId()) ?? null,
   );
@@ -329,6 +331,7 @@ export class AdminComponent implements OnInit {
   readonly formProblem = computed(() => {
     const f = this.form();
     if (!f) return '';
+    if (!f.title.trim()) return 'Ponle nombre a tu celebración.';
     if (!f.dateTime) return 'Falta la fecha y la hora.';
     if (f.pinMode === 'GLOBAL' && !/^\d{4}$/.test(f.sharedPin)) {
       return 'Escribe el PIN de todos: son 4 números.';
@@ -394,6 +397,7 @@ export class AdminComponent implements OnInit {
     this.saving.set(true);
     await this.feedback.run(async () => {
       const updated = await this.api.updateEvent({
+        title: f.title.trim(),
         eventDate: new Date(f.dateTime).toISOString(),
         locationName: f.locationName.trim(),
         locationAddress: f.locationAddress.trim(),
@@ -422,7 +426,7 @@ export class AdminComponent implements OnInit {
     if (this.inviteCode()) {
       const accepted = await this.feedback.confirm({
         title: 'Cambiar el código',
-        message: 'Los enlaces que ya mandaste dejarán de servir. Quien ya entró no se sale.',
+        message: 'Las invitaciones y los QR que ya compartiste dejarán de servir. Quien ya entró no se sale.',
         confirmLabel: 'Sí, cambiarlo',
       });
       if (!accepted) return;
@@ -487,6 +491,30 @@ export class AdminComponent implements OnInit {
     if (accepted) await this.change(() => this.api.deleteFamily(home.id), 'Familia borrada');
   }
 
+  /** Borra toda la celebración. Se pide confirmar dos veces porque no hay regreso. */
+  async deleteCelebration(): Promise<void> {
+    const first = await this.feedback.confirm({
+      title: 'Borrar la celebración',
+      message: 'Se borran todas las familias, las fotos, las listas de regalos y todo lo demás.',
+      confirmLabel: 'Quiero borrarla',
+    });
+    if (!first) return;
+    const second = await this.feedback.confirm({
+      title: '¿Seguro?',
+      message: 'Esto no se puede deshacer y nadie de tu familia podrá volver a entrar.',
+      confirmLabel: 'Sí, borrar todo',
+    });
+    if (!second) return;
+
+    this.saving.set(true);
+    const done = await this.feedback.run(() => this.api.deleteEvent(), 'Tu celebración se borró');
+    this.saving.set(false);
+    if (done) {
+      clearInviteCode();
+      this.auth.logout();
+    }
+  }
+
   openNewFamily(): void {
     this.newName.set('');
     this.newPeople.set('');
@@ -532,6 +560,7 @@ export class AdminComponent implements OnInit {
     this.event.set(event);
     const placeholder = /^agrega aqu[ií]/i;
     this.form.set({
+      title: event.title,
       dateTime: toLocalInput(event.eventDate),
       locationName: event.locationName,
       locationAddress: placeholder.test(event.locationAddress) ? '' : event.locationAddress,

@@ -3,8 +3,13 @@ import { environment } from '../../environments/environment';
 
 /** "Eduardo (Organizador)" -> "Eduardo" */
 export function firstName(fullName: string | null | undefined): string {
-  return (fullName ?? '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] ?? '';
+  const words = (fullName ?? '').replace(/\(.*?\)/g, '').trim().split(/\s+/);
+  // "Abuela Lupe" o "Tía Chayo": con solo la primera palabra no se sabe quién es.
+  if (words.length > 1 && FAMILY_TITLES.test(words[0])) return `${words[0]} ${words[1]}`;
+  return words[0] ?? '';
 }
+
+const FAMILY_TITLES = /^(abuel[oa]|abuelit[oa]|bisabuel[oa]|t[ií][oa]|prim[oa]|mam[aá]|pap[aá]|don|doña)$/i;
 
 /** "Eduardo (Organizador)" -> "Eduardo" pero conserva apellidos. */
 export function cleanName(fullName: string | null | undefined): string {
@@ -125,4 +130,25 @@ export function mediaUrl(path: string): string {
   // Las fotos en la nube ya traen su dirección completa.
   if (path.startsWith('https://')) return path;
   return `${environment.apiUrl}${path}`;
+}
+
+const STORES: Array<[RegExp, string]> = [
+  [/(^|\.)mercadolibre\.|(^|\.)mercadolivre\.|(^|\.)meli\.la$/, 'Mercado Libre'],
+  [/(^|\.)amazon\.|(^|\.)amzn\.|^a\.co$/, 'Amazon'],
+  [/(^|\.)liverpool\.com\.mx$/, 'Liverpool'],
+  [/(^|\.)walmart\./, 'Walmart'],
+  [/(^|\.)coppel\.com$/, 'Coppel'],
+  [/(^|\.)shein\./, 'Shein'],
+  [/(^|\.)temu\.com$/, 'Temu'],
+];
+
+/** "https://articulo.mercadolibre.com.mx/..." -> "Mercado Libre" */
+export function storeName(url: string): string {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return 'la tienda';
+  }
+  return STORES.find(([pattern]) => pattern.test(host))?.[1] ?? host;
 }

@@ -8,13 +8,14 @@ export interface ItineraryItem {
   description?: string;
 }
 
-export interface PublicEvent {
+/** Lo que se ve de una celebración antes de iniciar sesión. */
+export interface EventSummary {
   title: string;
   subtitle: string;
   eventDate: string;
 }
 
-export interface EventConfig extends PublicEvent {
+export interface EventConfig extends EventSummary {
   id: string;
   locationName: string;
   locationAddress: string;
@@ -25,11 +26,6 @@ export interface EventConfig extends PublicEvent {
   sharedPin?: string | null;
   giftBudget: number;
   secretSantaLocked: boolean;
-  spotifyConfigured: boolean;
-  spotifyConnected: boolean;
-  spotifyPlaylistId?: string | null;
-  spotifyPlaylistUrl?: string | null;
-  spotifyPlaylistName?: string | null;
   heroPhotoId: string | null;
   heroPhotoPath: string | null;
   inviteCode: string | null;
@@ -44,7 +40,6 @@ export interface Member {
   rsvpStatus: RsvpStatus;
   onboardingSeen?: boolean;
   secretSantaOptIn?: boolean;
-  wishlist?: string[];
 }
 
 export interface FamilyProfile {
@@ -186,29 +181,64 @@ export interface ExpensesResponse {
   };
 }
 
-export interface SecretSantaParticipant {
+/** Un regalo que alguien quisiera: con texto, con enlace de tienda o con foto. */
+export interface Wish {
+  id: string;
+  memberId: string;
+  title: string;
+  url: string;
+  price: string;
+  notes: string;
+  /** Dirección completa o ruta del API; null si no tiene imagen. */
+  imagePath: string | null;
+}
+
+export interface WishlistResponse {
+  memberId: string;
+  fullName: string;
+  canEdit: boolean;
+  items: Wish[];
+}
+
+export interface SecretSantaPerson {
   id: string;
   fullName: string;
+  familyGroupId: string;
   familyName: string;
   familyAlias: string;
   familyEmoji: string;
-  wishlist: string[];
+  familyColor: string;
+  wishCount: number;
+  /** Es de mi misma casa. */
+  sameHome: boolean;
+  /** Ya abrió su regalo (no se sabe qué le salió). */
+  opened: boolean;
+  /** Puedo confirmarlo, sacarlo o ayudarle con su lista. */
+  canManage: boolean;
+}
+
+/** A quién le toca regalar a alguien de mi casa. */
+export interface RelativeReveal {
+  receiver: Pick<
+    SecretSantaPerson,
+    'id' | 'fullName' | 'familyAlias' | 'familyEmoji' | 'familyColor'
+  >;
+  receiverWishlist: Wish[];
 }
 
 export interface SecretSantaResponse {
+  title: string;
+  eventDate: string;
   budget: number;
   locked: boolean;
   myOptIn: boolean;
-  myWishlist: string[];
-  participants: SecretSantaParticipant[];
+  myWishlist: Wish[];
+  participants: SecretSantaPerson[];
+  others: SecretSantaPerson[];
   myAssignment: {
     revealed: boolean;
-    receiverId: string;
-    receiverName: string;
-    receiverFamilyName: string;
-    receiverFamilyAlias: string;
-    receiverFamilyEmoji: string;
-    receiverWishlist: string[];
+    receiver: SecretSantaPerson;
+    receiverWishlist: Wish[];
   } | null;
 }
 
@@ -216,36 +246,21 @@ export interface SearchTrackResult {
   title: string;
   artist: string;
   albumArtUrl: string;
-  spotifyUri: string;
-  spotifyTrackId: string;
   previewUrl: string;
   externalUrl: string;
-  source: 'spotify' | 'itunes';
 }
 
-export interface PlaylistTrack {
+export interface PlaylistTrack extends SearchTrackResult {
   id: string;
-  title: string;
-  artist: string;
-  albumArtUrl: string;
-  spotifyUri: string;
-  spotifyTrackId: string;
-  previewUrl: string;
-  externalUrl: string;
   addedByMemberId: string | null;
-  addedByName: string;
+  addedByName: string | null;
   addedByFamilyAlias: string;
-  syncedToSpotify: boolean;
   votesCount: number;
   hasVoted: boolean;
 }
 
 export interface PlaylistResponse {
-  spotifyConfigured: boolean;
-  spotifyConnected: boolean;
-  playlistId: string | null;
   playlistUrl: string | null;
-  playlistName: string;
   tracks: PlaylistTrack[];
 }
 

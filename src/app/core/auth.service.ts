@@ -3,11 +3,22 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, firstValueFrom, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { getInviteCode } from './invite';
+import { getInviteCode, saveInviteCode } from './invite';
 import { FamilyProfile, Member } from './models';
 
 const TOKEN_KEY = 'xmass2026_token';
 const LOCAL_ONBOARDING_KEY = 'xmass2026_onboarding_seen';
+
+/** Lo que llena una familia al registrarse. */
+export interface NewFamily {
+  name: string;
+  alias: string;
+  avatarEmoji: string;
+  accentColor: string;
+  pin: string;
+  members: Array<{ fullName: string; isAdult: boolean }>;
+  selectedMemberIndex: number;
+}
 
 interface SessionResponse {
   token: string;
@@ -82,15 +93,22 @@ export class AuthService {
     }
   }
 
-  async registerFamily(payload: {
-    name: string;
-    alias: string;
-    avatarEmoji: string;
-    accentColor: string;
-    pin: string;
-    members: Array<{ fullName: string; isAdult: boolean }>;
-    selectedMemberIndex: number;
-  }): Promise<void> {
+  /** Crea una celebración nueva; quien la crea queda como organizador. */
+  async createCelebration(
+    payload: NewFamily & { title: string; eventDate: string },
+  ): Promise<void> {
+    const res = await firstValueFrom(
+      this.http.post<SessionResponse & { inviteCode: string }>(
+        `${environment.apiUrl}/auth/create-event`,
+        payload,
+      ),
+    );
+    saveInviteCode(res.inviteCode);
+    this.startSession(res);
+    this.markLocalOnboardingSeen();
+  }
+
+  async registerFamily(payload: NewFamily): Promise<void> {
     const res = await firstValueFrom(
       this.http.post<SessionResponse>(`${environment.apiUrl}/auth/register-family`, payload),
     );

@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import { cleanName } from '../core/format';
-import { saveInviteCode, whatsappInviteUrl } from '../core/invite';
+import { saveInviteCode, takeScannedCode } from '../core/invite';
 import { FamilyAvatarComponent } from './family-avatar.component';
 import { FAMILY_EMBLEMS, FestiveIconComponent } from './festive-icon.component';
 import { IconComponent, IconName } from './icon.component';
+import { InstallAppComponent } from './install-app.component';
 import { SheetComponent } from './sheet.component';
 
 interface NavLink {
@@ -38,6 +39,7 @@ export const FAMILY_COLORS = [
     FamilyAvatarComponent,
     FestiveIconComponent,
     IconComponent,
+    InstallAppComponent,
     SheetComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,9 +50,9 @@ export const FAMILY_COLORS = [
       >
         <a
           routerLink="/"
-          class="font-display pointer-events-auto flex min-h-11 items-center text-xl font-bold italic [text-shadow:0_2px_12px_rgba(2,8,21,0.9)]"
+          class="font-display pointer-events-auto mr-3 flex min-h-11 min-w-0 items-center text-xl font-bold italic [text-shadow:0_2px_12px_rgba(2,8,21,0.9)]"
         >
-          Navidad 2026
+          <span class="truncate pr-1">{{ celebration() }}</span>
         </a>
         <button
           type="button"
@@ -217,13 +219,17 @@ export const FAMILY_COLORS = [
           </button>
         </form>
 
+        <app-install-app class="mt-6" [permanent]="true" />
+
         <div class="rows mt-6 border-t border-glacier-200/15">
-          @if (inviteCode(); as code) {
-            <a class="row font-bold" [href]="shareUrl(code)" target="_blank" rel="noopener">
-              <app-icon name="chat" class="text-glacier-300" />
-              Invitar a alguien por WhatsApp
-            </a>
-          }
+          <a routerLink="/invitacion" class="row font-bold" (click)="profileOpen.set(false)">
+            <app-icon name="share" class="text-glacier-300" />
+            Invitar a alguien
+          </a>
+          <a routerLink="/privacidad" class="row font-bold" (click)="profileOpen.set(false)">
+            <app-icon name="eye" class="text-glacier-300" />
+            Cómo cuidamos tus datos
+          </a>
           <a routerLink="/bienvenida" class="row font-bold" (click)="profileOpen.set(false)">
             <app-icon name="play" class="text-glacier-300" />
             Ver la bienvenida otra vez
@@ -241,6 +247,10 @@ export class ShellComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
+  private readonly router = inject(Router);
+
+  /** El nombre que cada familia le puso a su Navidad. */
+  readonly celebration = signal('Navidad 2026');
 
   readonly mainLinks: NavLink[] = [
     { path: '/', label: 'Inicio', icon: 'home' },
@@ -250,7 +260,8 @@ export class ShellComponent implements OnInit {
   ];
 
   readonly moreLinks: NavLink[] = [
-    { path: '/reunion', label: 'La noche del 24', icon: 'calendar', detail: 'Horarios, lugar y quién va' },
+    { path: '/invitacion', label: 'Invitar', icon: 'share', detail: 'Manda el enlace o enseña el código QR' },
+    { path: '/reunion', label: 'La noche', icon: 'calendar', detail: 'Horarios, lugar y quién va' },
     { path: '/actividades', label: 'Juegos', icon: 'dice', detail: 'Qué vamos a jugar y qué hace falta' },
     { path: '/gastos', label: 'Gastos', icon: 'wallet', detail: 'Quién puso qué y cómo quedar a mano' },
     { path: '/playlist', label: 'Música', icon: 'music', detail: 'Las canciones de la familia' },
@@ -258,12 +269,10 @@ export class ShellComponent implements OnInit {
 
   readonly emblems = FAMILY_EMBLEMS;
   readonly colors = FAMILY_COLORS;
-  readonly shareUrl = whatsappInviteUrl;
 
   readonly menuOpen = signal(false);
   readonly profileOpen = signal(false);
   readonly saving = signal(false);
-  readonly inviteCode = signal('');
   readonly alias = signal('');
   readonly emblem = signal('snowflake');
   readonly color = signal(FAMILY_COLORS[0]);
@@ -273,16 +282,33 @@ export class ShellComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    // Guarda el código en este dispositivo para poder volver a entrar y para invitar.
+    const scanned = takeScannedCode();
+    // Guarda el código en este dispositivo para poder volver a entrar.
     try {
-      const event = await this.api.getEvent();
-      if (event.inviteCode) {
-        saveInviteCode(event.inviteCode);
-        this.inviteCode.set(event.inviteCode);
-      }
+      const { inviteCode, title } = await this.api.getEvent();
+      if (title) this.celebration.set(title);
+      if (!inviteCode) return;
+      if (scanned && scanned !== inviteCode) await this.offerSwitch(scanned, inviteCode);
+      else saveInviteCode(inviteCode);
     } catch {
       // Cada pantalla muestra su propio error de conexión.
     }
+  }
+
+  /** Escaneó el QR de otra celebración estando dentro de una: que elija. */
+  private async offerSwitch(scanned: string, current: string): Promise<void> {
+    const accepted = await this.feedback.confirm({
+      title: 'Es la invitación de otra familia',
+      message: 'Para entrar a esa Navidad tienes que salir de esta. Puedes regresar con tu código y tu PIN.',
+      confirmLabel: 'Ir a la otra',
+    });
+    if (!accepted) {
+      saveInviteCode(current);
+      return;
+    }
+    saveInviteCode(scanned);
+    this.auth.logout();
+    await this.router.navigate(['/login']);
   }
 
   openProfile(): void {
