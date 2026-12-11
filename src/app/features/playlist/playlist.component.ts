@@ -15,7 +15,11 @@ import { FeedbackService } from '../../core/feedback.service';
 import { errorMessage, firstName } from '../../core/format';
 import { PlaylistResponse, PlaylistTrack, SearchTrackResult } from '../../core/models';
 import { musicServiceName, playlistEmbed, searchSongs } from '../../core/music';
+import { shareText } from '../../core/share-text';
 import { IconComponent } from '../../shared/icon.component';
+
+/** Página gratuita que convierte una lista escrita en una playlist de Spotify. */
+const CONVERTER_URL = 'https://www.tunemymusic.com/es/transfer/freetext-to-spotify';
 
 /** Recuerda que ya leyeron cómo funciona, para no repetirlo cada vez. */
 const HELP_SEEN_KEY = 'xmass2026_music_help';
@@ -234,62 +238,93 @@ interface Player {
                 [style.height.px]="player.height"
               ></iframe>
             }
-            <a class="btn btn-secondary mt-3 w-full" [href]="d.playlistUrl" target="_blank" rel="noopener noreferrer">
+            <button type="button" class="btn btn-primary mt-3 w-full" (click)="sharePlaylist()">
+              <app-icon name="share" />
+              Compartir la playlist
+            </button>
+            <a class="btn btn-secondary mt-2.5 w-full" [href]="d.playlistUrl" target="_blank" rel="noopener noreferrer">
               Abrir en {{ serviceName() }}
               <app-icon name="external" size="h-4 w-4" />
             </a>
-          </section>
-        }
-
-        @if (auth.isAdmin()) {
-          <section class="section" aria-labelledby="link-title">
-            <h2 id="link-title" class="heading !text-xl">
-              {{ d.playlistUrl ? 'Cambiar la playlist' : '¿Quieren que suene todo seguido?' }}
-            </h2>
-            @if (!d.playlistUrl) {
-              <p class="meta mt-1">
-                Es opcional y lo hace una sola persona, la que va a poner la música:
-              </p>
-              <ol class="mt-3 list-decimal space-y-2 pl-5 text-[0.9375rem] leading-relaxed">
-                <li>Abre Spotify en tu celular (sirve la cuenta gratis) y crea una playlist nueva.</li>
-                <li>Agrégale las canciones que pidió la familia.</li>
-                <li>
-                  Dentro de tu playlist toca los tres puntos, luego <strong>Compartir</strong> y
-                  <strong>Copiar enlace</strong>.
-                </li>
-                <li>Regresa aquí, pega el enlace abajo y toca <strong>Usar</strong>.</li>
-              </ol>
-              @if (d.tracks.length > 0) {
-                <button type="button" class="link mt-1" (click)="copySongs()">
-                  <app-icon name="copy" size="h-4 w-4" />
-                  Copiar los nombres de las canciones
-                </button>
-              }
-            }
-            <form class="mt-3 flex gap-2" (ngSubmit)="saveLink(link())">
-              <input
-                name="url"
-                class="field"
-                inputmode="url"
-                aria-label="Enlace de la playlist"
-                placeholder="Pega el enlace"
-                [ngModel]="link()"
-                (ngModelChange)="link.set($event)"
-              />
-              <button type="submit" class="btn btn-secondary shrink-0" [disabled]="saving() || !link().trim()">Usar</button>
-            </form>
-            <p class="meta mt-2">También sirve un enlace de YouTube, Apple Music o Deezer.</p>
-            @if (d.playlistUrl) {
+            @if (auth.isAdmin()) {
               <button type="button" class="link mt-1" [disabled]="saving()" (click)="saveLink('')">
                 Quitar la playlist
               </button>
             }
           </section>
-        } @else if (!d.playlistUrl && d.tracks.length > 0) {
-          <p class="meta section">
-            Si alguien arma una playlist con estas canciones, que le pase el enlace a quien organiza y
-            aparecerá aquí para todos.
-          </p>
+        }
+
+        @if (d.tracks.length > 0) {
+          <section class="section" aria-labelledby="export-title">
+            <h2 id="export-title" class="heading">
+              {{ d.playlistUrl ? '¿Pidieron canciones nuevas?' : 'Pásenlas a Spotify' }}
+            </h2>
+            <p class="meta mt-1">
+              Lo hace una sola persona en un par de minutos y queda una playlist para compartir con quien
+              quieran. Sirve la cuenta gratis de Spotify.
+            </p>
+
+            @if (d.playlistUrl && !exportOpen()) {
+              <button type="button" class="btn btn-secondary mt-3 w-full" (click)="exportOpen.set(true)">
+                Volver a pasarlas
+              </button>
+            } @else {
+              <ol class="panel animate-fade-in mt-4 space-y-6 p-5">
+                <li class="flex gap-3.5">
+                  <span class="font-display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-lg font-bold text-night-900" aria-hidden="true">1</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-bold">Copia las canciones</p>
+                    <p class="meta mt-0.5">
+                      Este botón copia {{ d.tracks.length === 1 ? 'la canción' : 'las ' + d.tracks.length + ' canciones' }}
+                      y abre Tune My Music, una página gratis que arma la playlist.
+                    </p>
+                    <a class="btn btn-primary mt-3 w-full" [href]="converterUrl" target="_blank" rel="noopener noreferrer" (click)="copySongs()">
+                      <app-icon name="copy" />
+                      Copiar y abrir
+                    </a>
+                  </div>
+                </li>
+                <li class="flex gap-3.5">
+                  <span class="font-display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-lg font-bold text-night-900" aria-hidden="true">2</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-bold">Pega la lista allá</p>
+                    <p class="meta mt-0.5">
+                      Deja el dedo puesto en el cuadro grande, elige <strong>Pegar</strong> y toca
+                      <strong>Convertir lista de canciones</strong>. Sigue los botones: te va a pedir
+                      entrar a tu Spotify.
+                    </p>
+                  </div>
+                </li>
+                <li class="flex gap-3.5">
+                  <span class="font-display grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-lg font-bold text-night-900" aria-hidden="true">3</span>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-bold">Compártela</p>
+                    <p class="meta mt-0.5">
+                      En Spotify abre tu playlist nueva, toca los tres puntos, <strong>Compartir</strong> y
+                      <strong>Copiar enlace</strong>. Ese enlace ya lo puedes mandar a quien quieras.
+                    </p>
+                    @if (auth.isAdmin()) {
+                      <p class="meta mt-2">Pégalo aquí para que le salga a toda la familia:</p>
+                      <form class="mt-2 flex gap-2" (ngSubmit)="saveLink(link())">
+                        <input
+                          name="url"
+                          class="field min-w-0"
+                          inputmode="url"
+                          aria-label="Enlace de la playlist"
+                          placeholder="Pega el enlace"
+                          [ngModel]="link()"
+                          (ngModelChange)="link.set($event)"
+                        />
+                        <button type="submit" class="btn btn-secondary shrink-0" [disabled]="saving() || !link().trim()">Usar</button>
+                      </form>
+                    } @else {
+                      <p class="meta mt-2">Para que salga aquí a toda la familia, pásaselo a quien organiza.</p>
+                    }
+                  </div>
+                </li>
+              </ol>
+            }
+          </section>
         }
       }
     </div>
@@ -311,6 +346,8 @@ export class PlaylistComponent implements OnInit, OnDestroy {
   readonly playing = signal('');
   readonly openSong = signal('');
   readonly link = signal('');
+  readonly exportOpen = signal(false);
+  readonly converterUrl = CONVERTER_URL;
   readonly helpOpen = signal(localStorage.getItem(HELP_SEEN_KEY) !== '1');
 
   readonly helpSteps = [
@@ -323,8 +360,8 @@ export class PlaylistComponent implements OnInit, OnDestroy {
       text: 'Las que más corazones junten suben hasta arriba de la lista.',
     },
     {
-      title: 'En la fiesta, alguien las pone',
-      text: 'Abre las canciones en YouTube o Spotify, o arma una playlist y pega aquí su enlace.',
+      title: 'Una persona las pasa a Spotify',
+      text: 'Más abajo están los pasos: queda una playlist para la bocina y para compartir.',
     },
   ];
 
@@ -371,16 +408,23 @@ export class PlaylistComponent implements OnInit, OnDestroy {
     this.helpOpen.set(false);
   }
 
+  /** En el formato "Artista - Canción", que es el que entiende el convertidor. */
   async copySongs(): Promise<void> {
     const text = this.songs()
-      .map((song) => `${song.title} - ${song.artist}`)
+      .map((song) => `${song.artist} - ${song.title}`)
       .join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      this.feedback.success('Lista copiada');
+      this.feedback.success('Canciones copiadas. Ahora pégalas.');
     } catch (error) {
       this.feedback.error(error, 'No se pudo copiar la lista');
     }
+  }
+
+  async sharePlaylist(): Promise<void> {
+    const result = await shareText(`La música de nuestra Navidad:\n${this.playlistUrl()}`);
+    if (result === 'copied') this.feedback.success('Copiamos el enlace. Pégalo donde quieras.');
+    if (result === 'failed') this.feedback.error(null, 'No se pudo compartir');
   }
 
   onQuery(value: string): void {
@@ -476,6 +520,7 @@ export class PlaylistComponent implements OnInit, OnDestroy {
         await this.api.setPlaylistLink(url.trim());
         await this.refresh();
         this.link.set(this.playlistUrl());
+        this.exportOpen.set(false);
       },
       url.trim() ? 'Playlist guardada' : 'Playlist quitada',
     );

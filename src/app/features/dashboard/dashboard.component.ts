@@ -30,7 +30,7 @@ import {
 } from '../../core/models';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
-import { InstallAppComponent } from '../../shared/install-app.component';
+import { NotifyInviteComponent } from '../../shared/notify-invite.component';
 import { SheetComponent } from '../../shared/sheet.component';
 import { WinterSceneComponent } from '../../shared/winter-scene.component';
 
@@ -42,7 +42,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
     RouterLink,
     FamilyAvatarComponent,
     IconComponent,
-    InstallAppComponent,
+    NotifyInviteComponent,
     SheetComponent,
     WinterSceneComponent,
   ],
@@ -242,7 +242,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
           </div>
         </section>
 
-        <app-install-app class="section" />
+        <app-notify-invite class="section" />
 
         <!-- Quién va -->
         <section class="section" aria-labelledby="who-title">

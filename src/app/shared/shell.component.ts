@@ -5,11 +5,12 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { FeedbackService } from '../core/feedback.service';
 import { cleanName } from '../core/format';
+import { PushService } from '../core/push.service';
 import { saveInviteCode, takeScannedCode } from '../core/invite';
 import { FamilyAvatarComponent } from './family-avatar.component';
 import { FAMILY_EMBLEMS, FestiveIconComponent } from './festive-icon.component';
 import { IconComponent, IconName } from './icon.component';
-import { InstallAppComponent } from './install-app.component';
+import { NotifyInviteComponent } from './notify-invite.component';
 import { SheetComponent } from './sheet.component';
 
 interface NavLink {
@@ -39,7 +40,7 @@ export const FAMILY_COLORS = [
     FamilyAvatarComponent,
     FestiveIconComponent,
     IconComponent,
-    InstallAppComponent,
+    NotifyInviteComponent,
     SheetComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -219,7 +220,7 @@ export const FAMILY_COLORS = [
           </button>
         </form>
 
-        <app-install-app class="mt-6" [permanent]="true" />
+        <app-notify-invite class="mt-6" [permanent]="true" />
 
         <div class="rows mt-6 border-t border-glacier-200/15">
           <a routerLink="/invitacion" class="row font-bold" (click)="profileOpen.set(false)">
@@ -248,6 +249,7 @@ export class ShellComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
   private readonly router = inject(Router);
+  private readonly push = inject(PushService);
 
   /** El nombre que cada familia le puso a su Navidad. */
   readonly celebration = signal('Navidad 2026');
@@ -353,6 +355,7 @@ export class ShellComponent implements OnInit {
 
   logout(): void {
     this.profileOpen.set(false);
+    this.push.forget();
     this.auth.logout();
   }
 }

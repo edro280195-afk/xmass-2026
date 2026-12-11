@@ -39,13 +39,13 @@ Reglas completas en [DESIGN_RULES.md](./DESIGN_RULES.md). Decisiones del redise�
 | `/login` | Crear la Navidad de tu familia, o entrar con código: elegir casa y persona, PIN |
 | `/` | Inicio: fecha y lugar con mapa, **Lo tuyo**, quién va, avisos y fotos |
 | `/invitacion` | Mandar el enlace por WhatsApp, Messenger u otra app; o enseñar el QR |
-| `/compras` | La lista: apartar, marcar comprado y mandar el costo a gastos |
-| `/intercambio` | Amigo secreto: cada quien confirma (o alguien de su casa por él), solo los confirmados entran al sorteo, y listas de regalos sin límite |
+| `/compras` | La lista: escribir y dar Enter (varias con comas o pegadas), ideas con un toque, apartar, palomear, y compartirla como mensaje o como foto |
+| `/intercambio` | Amigo secreto: cada quien confirma (o alguien de su casa por él), solo los confirmados entran al sorteo, y listas de regalos sin límite; a quien regala le salen en grande, con foto |
 | `/fotos` | Cámara con marco navideño en vivo, subir de la galería (con marco), álbum, compartir y portada |
 | `/reunion` | La noche: quién va de tu casa, plan por horas y resumen de asistencia |
 | `/actividades` | Juegos y materiales que hacen falta |
 | `/gastos` | Total, cuánto toca por adulto y cómo quedar a mano |
-| `/playlist` | Canciones de la familia con muestras y corazones, explicación de cómo funciona y el enlace de su propia playlist |
+| `/playlist` | Canciones de la familia con muestras y corazones, pasarlas a Spotify en tres pasos (con Tune My Music) y compartir la playlist |
 | `/admin` | Organizador: invitar, datos de la fiesta, familias con sus PIN y borrar la celebración |
 | `/privacidad` | Aviso de privacidad en palabras sencillas |
 
@@ -78,7 +78,22 @@ Por qué no se usa la cuenta de Spotify: Spotify solo deja conectar 5 personas a
 
 ---
 
-## 6. Marcos de las fotos
+## 6. Avisos al celular
+
+Cada persona los activa desde la invitación del inicio, la lista o su perfil. En iPhone primero hay que instalar la app.
+
+| Cuándo avisa | Detalle |
+| :--- | :--- |
+| Cambia la lista de compras | Espera 45 segundos y junta todo en un solo aviso. No te avisa de lo tuyo |
+| Alguien confirma o dice que no va | Igual, juntado |
+| Se hace el sorteo o publican un anuncio | Al momento |
+| Sorpresa del día | Cuenta regresiva, chiste o dato, una vez al día entre 11 a.m. y 7 p.m. Se puede apagar |
+
+Como el servidor gratuito se duerme, un reloj en GitHub (`.github/workflows/aviso-del-dia.yml` en la API) lo despierta cada hora en noviembre y diciembre. Las llaves de los avisos se crean solas y viven en la base de datos: no hay variables nuevas que configurar.
+
+---
+
+## 7. Marcos de las fotos
 
 Se dibujan en el celular antes de subir (`features/photos/frames.ts`), con personajes propios en `public/marcos/`:
 
@@ -93,9 +108,9 @@ Cada uno escribe "Navidad 2026" y el apodo de la familia que toma la foto.
 
 ---
 
-## 7. Pendientes
+## 8. Pendientes
 
-- Probar en celulares reales: la cámara, instalar la app (Android e iPhone) y compartir un producto desde Mercado Libre o Amazon hacia la app (solo funciona en Android).
+- Probar en celulares reales: la cámara, instalar la app y recibir avisos (Android e iPhone) y compartir un producto desde Mercado Libre o Amazon hacia la app (solo funciona en Android).
 - Poner un contacto responsable en el aviso de privacidad antes de repartirla.
 - Borrar de Render las variables que ya no se usan (`INVITE_REQUIRED`, `SPOTIFY_*`).
 - Mercado Libre no deja tomar la foto del producto: la persona puede ponerle una propia.

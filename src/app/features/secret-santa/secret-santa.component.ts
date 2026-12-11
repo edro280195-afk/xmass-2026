@@ -23,6 +23,7 @@ import { SantaHomeComponent } from './santa-home.component';
 import { SantaProgressComponent } from './santa-progress.component';
 import { SantaHouse, SantaPlayer } from './santa.types';
 import { WishListComponent } from './wish-list.component';
+import { WishShowcaseComponent } from './wish-showcase.component';
 
 /** En qué momento del intercambio está la persona que mira la pantalla. */
 type Stage = 'join' | 'waiting' | 'sealed' | 'known' | 'left-out';
@@ -45,6 +46,7 @@ interface RelativeResult extends RelativeReveal {
     SantaProgressComponent,
     SheetComponent,
     WishListComponent,
+    WishShowcaseComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -147,14 +149,18 @@ interface RelativeResult extends RelativeReveal {
                     [color]="match.receiver.familyColor"
                     [footer]="giftFooter()"
                   />
-                  <div class="panel rise mt-4 p-5 text-left" style="--i: 3">
-                    <h3 class="heading !text-xl">Le gustaría</h3>
-                    <app-wish-list
-                      [items]="match.receiverWishlist"
-                      [memberId]="match.receiver.id"
-                      emptyText="Todavía no anota ideas. Pregunta con disimulo."
-                    />
-                  </div>
+                  <h3 class="font-display rise mt-10 text-3xl font-bold" style="--i: 2">Lo que le gustaría</h3>
+                  @if (match.receiverWishlist.length > 0) {
+                    <p class="meta mt-1">
+                      {{ match.receiverWishlist.length === 1 ? '1 idea' : match.receiverWishlist.length + ' ideas' }}
+                      para atinarle
+                    </p>
+                  }
+                  <app-wish-showcase
+                    class="mt-5"
+                    [items]="match.receiverWishlist"
+                    emptyText="Todavía no anota ideas. Pregunta con disimulo."
+                  />
                   <button type="button" class="btn btn-secondary mt-4 w-full" (click)="visible.set(false)">
                     Ocultar
                   </button>
@@ -293,14 +299,18 @@ interface RelativeResult extends RelativeReveal {
     @if (person(); as p) {
       <app-sheet [title]="'Lo que quiere ' + shortName(p.fullName)" (closed)="person.set(null)">
         @if (personList(); as list) {
-          <app-wish-list
-            [items]="list.items"
-            [memberId]="list.memberId"
-            [editable]="list.canEdit"
-            [collapsed]="true"
-            emptyText="Todavía no hay nada en su lista."
-            (changed)="reloadPerson()"
-          />
+          @if (list.canEdit) {
+            <app-wish-list
+              [items]="list.items"
+              [memberId]="list.memberId"
+              [editable]="true"
+              [collapsed]="true"
+              emptyText="Todavía no hay nada en su lista."
+              (changed)="reloadPerson()"
+            />
+          } @else {
+            <app-wish-showcase [items]="list.items" emptyText="Todavía no hay nada en su lista." />
+          }
           @if (p.canManage && !data()?.locked) {
             <button
               type="button"
@@ -331,12 +341,8 @@ interface RelativeResult extends RelativeReveal {
           [color]="r.receiver.familyColor"
           [footer]="giftFooter()"
         />
-        <h3 class="heading mt-6 !text-xl">Le gustaría</h3>
-        <app-wish-list
-          [items]="r.receiverWishlist"
-          [memberId]="r.receiver.id"
-          emptyText="Todavía no anota ideas."
-        />
+        <h3 class="font-display mt-7 mb-4 text-2xl font-bold">Lo que le gustaría</h3>
+        <app-wish-showcase [items]="r.receiverWishlist" emptyText="Todavía no anota ideas." />
         <button type="button" class="btn btn-primary mt-5 w-full" (click)="relative.set(null)">
           Listo, cerrar
         </button>

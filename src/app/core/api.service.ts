@@ -133,25 +133,53 @@ export class ApiService {
     return firstValueFrom(this.http.delete(`${this.base}/announcements/${id}`));
   }
 
+  // Avisos al celular
+  getPushKey() {
+    return firstValueFrom(this.http.get<{ publicKey: string }>(`${this.base}/notifications/key`));
+  }
+
+  subscribePush(device: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    wantsFun?: boolean;
+  }) {
+    return firstValueFrom(
+      this.http.post<{ wantsFun: boolean }>(`${this.base}/notifications/subscribe`, device),
+    );
+  }
+
+  unsubscribePush(endpoint: string) {
+    return firstValueFrom(this.http.post(`${this.base}/notifications/unsubscribe`, { endpoint }));
+  }
+
+  testPush(endpoint: string) {
+    return firstValueFrom(
+      this.http.post<{ sent: boolean }>(`${this.base}/notifications/test`, { endpoint }),
+    );
+  }
+
   // Compras
   getShopping() {
     return firstValueFrom(this.http.get<ShoppingItem[]>(`${this.base}/shopping`));
   }
 
-  createShoppingItem(payload: {
-    title: string;
-    category: ShoppingCategory;
-    quantity?: string;
-    notes?: string;
-    claimAs?: 'NONE' | 'SELF' | 'FAMILY';
-  }) {
-    return firstValueFrom(this.http.post<ShoppingItem>(`${this.base}/shopping`, payload));
+  /** Agrega una o varias cosas de golpe. */
+  addShoppingItems(items: Array<{ title: string; quantity: string; category: ShoppingCategory }>) {
+    return firstValueFrom(this.http.post<{ added: number }>(`${this.base}/shopping/bulk`, { items }));
   }
 
   updateShoppingItem(id: string, action: ShoppingAction) {
     return firstValueFrom(
       this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { action }),
     );
+  }
+
+  setShoppingStatus(id: string, status: ShoppingItem['status']) {
+    return firstValueFrom(this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { status }));
+  }
+
+  updateShoppingDetails(id: string, details: { quantity: string; notes: string }) {
+    return firstValueFrom(this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, details));
   }
 
   deleteShoppingItem(id: string) {

@@ -1,29 +1,63 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnDestroy,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
-import { errorMessage, firstName } from '../../core/format';
+import { errorMessage } from '../../core/format';
+import { getInviteCode } from '../../core/invite';
 import { FamilyGroup, ShoppingAction, ShoppingCategory, ShoppingItem } from '../../core/models';
+import { sharePhoto } from '../../core/share-photo';
+import { shareText, whatsappUrl } from '../../core/share-text';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
+import { NotifyInviteComponent } from '../../shared/notify-invite.component';
 import { SheetComponent } from '../../shared/sheet.component';
+import { parseItems, plain } from './parse-items';
+import { listImage, listSections, listText, whoBrings } from './share-list';
 
-type Filter = 'free' | 'all' | 'mine';
-type ClaimAs = 'NONE' | 'SELF' | 'FAMILY';
+type Filter = 'all' | 'free' | 'mine';
 
-const CATEGORIES: Array<{ id: ShoppingCategory; label: string }> = [
-  { id: 'CENA', label: 'Cena' },
-  { id: 'BEBIDAS', label: 'Bebidas' },
-  { id: 'POSTRES', label: 'Postres' },
-  { id: 'DESECHABLES', label: 'Hielo y desechables' },
-  { id: 'DECORACION', label: 'Decoración' },
-  { id: 'OTROS', label: 'Otras cosas' },
+const CATEGORY_LABELS: Record<ShoppingCategory, string> = {
+  CENA: 'Cena',
+  BEBIDAS: 'Bebidas',
+  POSTRES: 'Postres',
+  DESECHABLES: 'Hielo y desechables',
+  DECORACION: 'Decoración',
+  OTROS: 'Otras cosas',
+};
+
+/** Lo que casi nunca falta en una Nochebuena: se agrega con un toque. */
+const IDEAS = [
+  'Tamales',
+  'Pavo',
+  'Hielo',
+  'Refrescos',
+  'Ponche',
+  'Pierna',
+  'Ensalada de manzana',
+  'Buñuelos',
+  'Platos',
+  'Vasos',
+  'Servilletas',
+  'Pastel',
+  'Sidra',
+  'Botana',
 ];
+
+/** Cada cuánto se vuelve a leer, para ver lo que van anotando los demás. */
+const REFRESH_MS = 20_000;
 
 @Component({
   selector: 'app-shopping',
-  imports: [FormsModule, FamilyAvatarComponent, IconComponent, SheetComponent],
+  imports: [FormsModule, FamilyAvatarComponent, IconComponent, NotifyInviteComponent, SheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -40,52 +74,111 @@ const CATEGORIES: Array<{ id: ShoppingCategory; label: string }> = [
           <div class="skeleton h-16"></div>
         </div>
       } @else {
-        <button type="button" class="btn btn-primary rise mt-5 w-full" style="--i: 2" (click)="openAdd()">
-          <app-icon name="plus" />
-          Agregar algo
-        </button>
+        <form class="rise mt-5 flex gap-2" style="--i: 2" (ngSubmit)="addDraft()">
+          <input
+            name="draft"
+            class="field !min-h-14 !text-lg"
+            enterkeyhint="send"
+            autocomplete="off"
+            maxlength="600"
+            aria-label="Qué hace falta"
+            placeholder="¿Qué hace falta?"
+            [ngModel]="draft()"
+            (ngModelChange)="draft.set($event)"
+            (paste)="onPaste($event)"
+          />
+          <button
+            type="submit"
+            class="btn btn-primary !h-14 !w-14 shrink-0 !px-0"
+            aria-label="Agregar a la lista"
+            [disabled]="!draft().trim()"
+          >
+            <app-icon name="plus" size="h-7 w-7" />
+          </button>
+        </form>
+        <p class="meta mt-2">Escribe y dale Enter. Puedes poner varias con comas: 3 bolsas de hielo, tamales.</p>
 
-        <div class="segmented mt-4" role="group" aria-label="Qué mostrar">
-          <button type="button" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">Todo</button>
-          <button type="button" [attr.aria-pressed]="filter() === 'free'" (click)="filter.set('free')">Sin dueño</button>
-          <button type="button" [attr.aria-pressed]="filter() === 'mine'" (click)="filter.set('mine')">Mi casa</button>
-        </div>
+        @if (ideas().length > 0) {
+          <p class="field-label mt-4">O agrégalo con un toque</p>
+          <div class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-2 [scrollbar-width:none]">
+            @for (idea of ideas(); track idea) {
+              <button type="button" class="chip shrink-0 !gap-1.5" [disabled]="saving()" (click)="add(idea)">
+                <app-icon name="plus" size="h-4 w-4" />
+                {{ idea }}
+              </button>
+            }
+          </div>
+        }
 
-        @for (group of groups(); track group.id) {
-          <section class="mt-9">
-            <h2 class="heading !text-xl">{{ group.label }}</h2>
+        @if (items().length > 0) {
+          <div class="mt-6 flex items-center justify-between gap-3">
+            <p class="font-bold">{{ covered() }} de {{ items().length }} ya tienen quién</p>
+            <button type="button" class="btn btn-light btn-sm shrink-0" (click)="openShare()">
+              <app-icon name="share" size="h-4 w-4" />
+              Compartir
+            </button>
+          </div>
+          <div class="mt-2.5 h-2 overflow-hidden rounded-full bg-glacier-200/15" aria-hidden="true">
+            <div
+              class="h-full w-full origin-left rounded-full bg-glacier-300 transition-transform duration-700 ease-out"
+              [style.transform]="'scaleX(' + covered() / items().length + ')'"
+            ></div>
+          </div>
+
+          <div class="segmented mt-5" role="group" aria-label="Qué mostrar">
+            <button type="button" [attr.aria-pressed]="filter() === 'all'" (click)="filter.set('all')">Todo</button>
+            <button type="button" [attr.aria-pressed]="filter() === 'free'" (click)="filter.set('free')">Falta quién</button>
+            <button type="button" [attr.aria-pressed]="filter() === 'mine'" (click)="filter.set('mine')">Lo mío</button>
+          </div>
+        }
+
+        @for (section of sections(); track section.id) {
+          <section class="mt-8">
+            <h2 class="heading !text-xl">{{ section.title }}</h2>
             <ul class="rows mt-1">
-              @for (item of group.items; track item.id) {
-                <li class="row">
+              @for (item of section.items; track item.id) {
+                <li class="row animate-fade-in !gap-2">
                   <button
                     type="button"
-                    class="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
-                    (click)="open(item)"
+                    class="-ml-2 grid h-11 w-11 shrink-0 place-items-center"
+                    [attr.aria-pressed]="item.status === 'PURCHASED'"
+                    [attr.aria-label]="'Ya tenemos ' + item.title"
+                    (click)="toggleDone(item)"
                   >
-                    @if (item.status === 'PURCHASED') {
-                      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-snow text-night-900">
-                        <app-icon name="check" />
-                      </span>
-                    } @else if (item.status === 'CLAIMED') {
-                      <app-family-avatar [emblem]="item.claimedByFamilyEmoji ?? 'snowflake'" [color]="familyColor(item.claimedByFamilyId)" size="sm" class="mx-0.5" />
-                    } @else {
-                      <span class="mx-0.5 h-9 w-9 shrink-0 rounded-full border-2 border-dashed border-glacier-200/40"></span>
-                    }
-                    <span class="min-w-0">
-                      <span class="block leading-snug font-bold" [class.text-frost]="item.status === 'PURCHASED'">
-                        {{ item.title }}
-                      </span>
-                      <span class="meta block">{{ detail(item) }}</span>
+                    <span
+                      class="grid h-7 w-7 place-items-center rounded-full border-2 transition duration-300"
+                      [class]="
+                        item.status === 'PURCHASED'
+                          ? 'scale-110 border-snow bg-snow text-night-900'
+                          : 'border-glacier-200/50'
+                      "
+                    >
+                      @if (item.status === 'PURCHASED') {
+                        <app-icon name="check" size="h-4 w-4" />
+                      }
                     </span>
                   </button>
+
+                  <button type="button" class="min-h-11 min-w-0 flex-1 text-left" (click)="open(item)">
+                    <span
+                      class="block text-[1.0625rem] leading-snug font-bold break-words"
+                      [class]="item.status === 'PURCHASED' ? 'text-frost line-through' : ''"
+                    >
+                      {{ item.title }}
+                    </span>
+                    <span class="meta block">{{ detail(item) }}</span>
+                  </button>
+
                   @if (item.status === 'PENDING') {
                     <button type="button" class="btn btn-secondary btn-sm shrink-0" [disabled]="saving()" (click)="act(item, 'CLAIM_SELF')">
                       Yo lo llevo
                     </button>
-                  } @else {
-                    <button type="button" class="icon-btn" [attr.aria-label]="'Opciones de ' + item.title" (click)="open(item)">
-                      <app-icon name="chevron" />
-                    </button>
+                  } @else if (item.claimedByFamilyId) {
+                    <app-family-avatar
+                      [emblem]="item.claimedByFamilyEmoji ?? 'snowflake'"
+                      [color]="familyColor(item.claimedByFamilyId)"
+                      size="sm"
+                    />
                   }
                 </li>
               }
@@ -94,17 +187,16 @@ const CATEGORIES: Array<{ id: ShoppingCategory; label: string }> = [
         } @empty {
           <p class="lede mt-10 text-center">{{ emptyText() }}</p>
         }
+
+        <app-notify-invite class="section" reason="Entérate cuando alguien anote o aparte algo." />
       }
     </div>
 
     @if (selected(); as item) {
       <app-sheet [title]="item.title" (closed)="selected.set(null)">
         <p class="lede">{{ detail(item) }}</p>
-        @if (item.notes) {
-          <p class="meta mt-1">{{ item.notes }}</p>
-        }
 
-        <div class="mt-6 grid gap-2.5">
+        <div class="mt-5 grid gap-2.5">
           @if (item.status === 'PENDING') {
             <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="act(item, 'CLAIM_SELF')">Yo lo llevo</button>
             <button type="button" class="btn btn-secondary" [disabled]="saving()" (click)="act(item, 'CLAIM_FAMILY')">Lo lleva mi casa</button>
@@ -112,6 +204,14 @@ const CATEGORIES: Array<{ id: ShoppingCategory; label: string }> = [
             <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="act(item, 'MARK_PURCHASED')">Ya lo compré</button>
           }
         </div>
+
+        <form class="mt-6" (ngSubmit)="saveDetails(item)">
+          <label class="field-label" for="item-quantity">¿Cuánto?</label>
+          <input id="item-quantity" name="quantity" class="field" maxlength="40" placeholder="3 bolsas" [ngModel]="editQuantity()" (ngModelChange)="editQuantity.set($event)" />
+          <label class="field-label mt-3" for="item-notes">Nota</label>
+          <input id="item-notes" name="notes" class="field" maxlength="140" placeholder="Que sea sin azúcar" [ngModel]="editNotes()" (ngModelChange)="editNotes.set($event)" />
+          <button type="submit" class="btn btn-secondary mt-3 w-full" [disabled]="saving()">Guardar cambios</button>
+        </form>
 
         @if (item.status !== 'PENDING' && canManage(item)) {
           <form class="mt-6" (ngSubmit)="saveExpense(item)">
@@ -146,111 +246,129 @@ const CATEGORIES: Array<{ id: ShoppingCategory; label: string }> = [
       </app-sheet>
     }
 
-    @if (adding()) {
-      <app-sheet title="Agregar a la lista" (closed)="adding.set(false)">
-        <form (ngSubmit)="add()">
-          <label class="field-label" for="new-title">¿Qué hace falta?</label>
-          <input id="new-title" name="title" class="field" maxlength="80" placeholder="Hielo, refrescos, pavo..." [ngModel]="newTitle()" (ngModelChange)="newTitle.set($event)" />
+    @if (sharing()) {
+      <app-sheet title="Compartir la lista" (closed)="sharing.set(false)">
+        <div class="segmented" role="group" aria-label="Qué mandar">
+          <button type="button" [attr.aria-pressed]="!onlyMissing()" (click)="onlyMissing.set(false)">Toda la lista</button>
+          <button type="button" [attr.aria-pressed]="onlyMissing()" (click)="onlyMissing.set(true)">Solo lo que falta</button>
+        </div>
+        <p class="meta mt-3 max-h-40 overflow-y-auto rounded-2xl bg-night-950/60 p-4 break-words whitespace-pre-line">{{ message() }}</p>
 
-          <label class="field-label mt-4" for="new-quantity">¿Cuánto?</label>
-          <input id="new-quantity" name="quantity" class="field" maxlength="40" placeholder="3 bolsas" [ngModel]="newQuantity()" (ngModelChange)="newQuantity.set($event)" />
-
-          <p class="field-label mt-4">¿De qué es?</p>
-          <div class="flex flex-wrap gap-2">
-            @for (category of categories; track category.id) {
-              <button type="button" class="chip" [attr.aria-pressed]="newCategory() === category.id" (click)="newCategory.set(category.id)">
-                {{ category.label }}
-              </button>
-            }
-          </div>
-
-          <p class="field-label mt-4">¿Quién lo lleva?</p>
-          <div class="segmented">
-            <button type="button" [attr.aria-pressed]="newClaim() === 'NONE'" (click)="newClaim.set('NONE')">Nadie aún</button>
-            <button type="button" [attr.aria-pressed]="newClaim() === 'SELF'" (click)="newClaim.set('SELF')">Yo</button>
-            <button type="button" [attr.aria-pressed]="newClaim() === 'FAMILY'" (click)="newClaim.set('FAMILY')">Mi casa</button>
-          </div>
-
-          <label class="field-label mt-4" for="new-notes">Nota (opcional)</label>
-          <input id="new-notes" name="notes" class="field" maxlength="140" placeholder="Que sea sin azúcar" [ngModel]="newNotes()" (ngModelChange)="newNotes.set($event)" />
-
-          <button type="submit" class="btn btn-primary mt-6 w-full" [disabled]="saving() || !newTitle().trim()">
-            Agregar
+        <a class="btn btn-primary mt-4 w-full" [href]="whatsapp()" target="_blank" rel="noopener">
+          <app-icon name="chat" />
+          Mandar por WhatsApp
+        </a>
+        <button type="button" class="btn btn-secondary mt-2.5 w-full" (click)="shareElsewhere()">
+          <app-icon name="share" />
+          Messenger u otra app
+        </button>
+        <div class="mt-2.5 grid grid-cols-2 gap-2.5">
+          <button type="button" class="btn btn-secondary !px-3" [disabled]="saving()" (click)="shareImage()">
+            <app-icon name="image" />
+            Como foto
           </button>
-        </form>
+          <button type="button" class="btn btn-secondary !px-3" (click)="copy()">
+            <app-icon name="copy" />
+            Copiar
+          </button>
+        </div>
       </app-sheet>
     }
   `,
 })
-export class ShoppingComponent implements OnInit {
+export class ShoppingComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
 
-  readonly categories = CATEGORIES;
-
   readonly items = signal<ShoppingItem[]>([]);
   private readonly families = signal<FamilyGroup[]>([]);
+  private readonly eventTitle = signal('Navidad');
   readonly loading = signal(true);
   readonly loadError = signal('');
   readonly saving = signal(false);
   readonly filter = signal<Filter>('all');
+  readonly draft = signal('');
+
   readonly selected = signal<ShoppingItem | null>(null);
   readonly cost = signal<number | null>(null);
+  readonly editQuantity = signal('');
+  readonly editNotes = signal('');
 
-  readonly adding = signal(false);
-  readonly newTitle = signal('');
-  readonly newQuantity = signal('');
-  readonly newNotes = signal('');
-  readonly newCategory = signal<ShoppingCategory>('CENA');
-  readonly newClaim = signal<ClaimAs>('NONE');
+  readonly sharing = signal(false);
+  readonly onlyMissing = signal(false);
+
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  readonly covered = computed(() => this.items().filter((i) => i.status !== 'PENDING').length);
 
   readonly summary = computed(() => {
-    if (this.loading()) return 'Lo que hace falta para la cena.';
     const total = this.items().length;
-    const free = this.items().filter((i) => i.status === 'PENDING').length;
-    if (total === 0) return 'Todavía está vacía. Anota lo primero que se te ocurra.';
-    if (free === 0) return 'Todo tiene quien lo lleve. Qué buen equipo.';
-    return free === 1
-      ? 'Solo queda 1 cosa sin dueño.'
-      : `Quedan ${free} cosas sin dueño. Aparta la tuya.`;
+    const free = total - this.covered();
+    if (this.loading() || total === 0) return 'Anoten lo que hace falta y cada quien aparta lo suyo.';
+    if (free === 0) return 'Todo tiene quién lo lleve. Qué buen equipo.';
+    return free === 1 ? 'Solo falta quién lleve 1 cosa.' : `Falta quién lleve ${free} cosas.`;
   });
 
-  private readonly visible = computed(() => {
+  /** Las ideas que todavía no están anotadas. */
+  readonly ideas = computed(() => {
+    const listed = this.items().map((item) => plain(item.title));
+    return IDEAS.filter((idea) => !listed.some((title) => title.includes(plain(idea))));
+  });
+
+  readonly sections = computed(() => {
     const familyId = this.auth.family()?.id;
-    switch (this.filter()) {
-      case 'free':
-        return this.items().filter((i) => i.status === 'PENDING');
-      case 'mine':
-        return this.items().filter((i) => i.claimedByFamilyId === familyId);
-      default:
-        return this.items();
-    }
+    const filter = this.filter();
+    const visible = this.items().filter((item) => {
+      if (filter === 'free') return item.status === 'PENDING';
+      if (filter === 'mine') return item.claimedByFamilyId === familyId;
+      return true;
+    });
+    return [
+      { id: 'PENDING', title: 'Falta quién lo lleve' },
+      { id: 'CLAIMED', title: 'Ya tiene quién' },
+      { id: 'PURCHASED', title: 'Ya está comprado' },
+    ]
+      .map((section) => {
+        const items = visible.filter((i) => i.status === section.id);
+        // Lo recién escrito sale hasta arriba, junto a la caja donde se escribió.
+        return { ...section, items: section.id === 'PENDING' ? items.reverse() : items };
+      })
+      .filter((section) => section.items.length > 0);
   });
-
-  readonly groups = computed(() =>
-    CATEGORIES.map((category) => ({
-      ...category,
-      items: this.visible().filter((i) => i.category === category.id),
-    })).filter((group) => group.items.length > 0),
-  );
 
   readonly emptyText = computed(() => {
-    if (this.filter() === 'free') return 'No queda nada libre.';
-    if (this.filter() === 'mine') return 'Tu casa todavía no aparta nada.';
-    return 'La lista está vacía.';
+    if (this.items().length === 0) return 'Todavía no hay nada. Escribe lo primero arriba.';
+    return this.filter() === 'free' ? 'No queda nada libre.' : 'Tu casa todavía no aparta nada.';
   });
+
+  readonly message = computed(() => {
+    const code = getInviteCode();
+    const link = `${window.location.origin}/compras${code ? `?invitacion=${code}` : ''}`;
+    return listText(this.eventTitle(), listSections(this.items(), this.onlyMissing()), link);
+  });
+  readonly whatsapp = computed(() => whatsappUrl(this.message()));
 
   async ngOnInit(): Promise<void> {
     await this.load();
+    this.timer = setInterval(() => void this.refreshQuietly(), REFRESH_MS);
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.timer);
   }
 
   async load(): Promise<void> {
     this.loadError.set('');
     try {
-      const [items, families] = await Promise.all([this.api.getShopping(), this.api.getFamilies()]);
+      const [items, families, event] = await Promise.all([
+        this.api.getShopping(),
+        this.api.getFamilies(),
+        this.api.getEvent(),
+      ]);
       this.items.set(items);
       this.families.set(families);
+      this.eventTitle.set(event.title);
       this.loading.set(false);
     } catch (error) {
       this.loadError.set(errorMessage(error, 'No se pudo cargar la lista.'));
@@ -262,14 +380,14 @@ export class ShoppingComponent implements OnInit {
   }
 
   detail(item: ShoppingItem): string {
-    const quantity = item.quantity && item.quantity !== '1' ? `${item.quantity}. ` : '';
-    const who = item.claimedByMemberName
-      ? firstName(item.claimedByMemberName)
-      : item.claimedByFamilyAlias;
-
-    if (item.status === 'PURCHASED') return `${quantity}${who ? `Ya lo compró ${who}` : 'Ya está'}`;
-    if (item.status === 'CLAIMED') return `${quantity}Lo lleva ${who ?? 'alguien'}`;
-    return `${quantity}Sin dueño`;
+    const parts: string[] = [];
+    if (item.quantity && item.quantity !== '1') parts.push(item.quantity);
+    const who = whoBrings(item) || 'alguien';
+    if (item.status === 'CLAIMED') parts.push(`Lo lleva ${who}`);
+    else if (item.status === 'PURCHASED') parts.push(`Lo compró ${who}`);
+    else parts.push(CATEGORY_LABELS[item.category]);
+    if (item.notes) parts.push(item.notes);
+    return parts.join(' · ');
   }
 
   /** Solo quien lo apartó (o su casa) y el organizador pueden cambiarlo. */
@@ -279,15 +397,48 @@ export class ShoppingComponent implements OnInit {
 
   open(item: ShoppingItem): void {
     this.cost.set(item.estimatedCost);
+    this.editQuantity.set(item.quantity === '1' ? '' : item.quantity);
+    this.editNotes.set(item.notes);
     this.selected.set(item);
   }
 
-  openAdd(): void {
-    this.newTitle.set('');
-    this.newQuantity.set('');
-    this.newNotes.set('');
-    this.newClaim.set('NONE');
-    this.adding.set(true);
+  /** Pegar una lista con varios renglones la agrega completa. */
+  onPaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData('text') ?? '';
+    if (!/\n/.test(text.trim())) return;
+    event.preventDefault();
+    void this.add(text);
+  }
+
+  async addDraft(): Promise<void> {
+    const text = this.draft().trim();
+    if (!text) return;
+    // Se limpia de una vez para escribir lo siguiente; si falla, regresa.
+    this.draft.set('');
+    if (!(await this.add(text))) this.draft.set(text);
+  }
+
+  async add(text: string): Promise<boolean> {
+    const items = parseItems(text);
+    if (items.length === 0) return false;
+    const message =
+      items.length === 1 ? `${items[0].title} ya está en la lista` : `Agregamos ${items.length} cosas`;
+    const done = await this.change(() => this.api.addShoppingItems(items), message);
+    if (done) this.filter.set('all');
+    return done;
+  }
+
+  async toggleDone(item: ShoppingItem): Promise<void> {
+    // Lo que apartó otra casa no se palomea por accidente.
+    if (item.status !== 'PENDING' && !this.canManage(item)) {
+      this.open(item);
+      return;
+    }
+    if (item.status === 'PURCHASED') {
+      await this.change(() => this.api.setShoppingStatus(item.id, 'CLAIMED'));
+    } else {
+      await this.change(() => this.api.updateShoppingItem(item.id, 'MARK_PURCHASED'), `${item.title}: listo`);
+    }
   }
 
   async act(item: ShoppingItem, action: ShoppingAction): Promise<void> {
@@ -297,49 +448,29 @@ export class ShoppingComponent implements OnInit {
       UNCLAIM: 'Quedó libre',
       MARK_PURCHASED: 'Marcado como comprado',
     };
-    this.saving.set(true);
-    const done = await this.feedback.run(async () => {
-      await this.api.updateShoppingItem(item.id, action);
-      this.items.set(await this.api.getShopping());
-    }, messages[action]);
-    this.saving.set(false);
-    if (done) this.selected.set(null);
+    if (await this.change(() => this.api.updateShoppingItem(item.id, action), messages[action])) {
+      this.selected.set(null);
+    }
+  }
+
+  async saveDetails(item: ShoppingItem): Promise<void> {
+    const details = { quantity: this.editQuantity().trim(), notes: this.editNotes().trim() };
+    if (await this.change(() => this.api.updateShoppingDetails(item.id, details), 'Guardado')) {
+      this.selected.set(null);
+    }
   }
 
   async saveExpense(item: ShoppingItem): Promise<void> {
     const amount = Number(this.cost());
     if (!amount || amount <= 0) return;
 
-    this.saving.set(true);
-    const done = await this.feedback.run(async () => {
+    const done = await this.change(async () => {
       await this.api.createExpense({ description: item.title, amount, shoppingItemId: item.id });
       if (item.status !== 'PURCHASED') {
         await this.api.updateShoppingItem(item.id, 'MARK_PURCHASED');
       }
-      this.items.set(await this.api.getShopping());
     }, 'Gasto anotado');
-    this.saving.set(false);
     if (done) this.selected.set(null);
-  }
-
-  async add(): Promise<void> {
-    if (!this.newTitle().trim()) return;
-    this.saving.set(true);
-    const done = await this.feedback.run(async () => {
-      await this.api.createShoppingItem({
-        title: this.newTitle().trim(),
-        category: this.newCategory(),
-        quantity: this.newQuantity().trim() || '1',
-        notes: this.newNotes().trim(),
-        claimAs: this.newClaim(),
-      });
-      this.items.set(await this.api.getShopping());
-    }, 'Agregado a la lista');
-    this.saving.set(false);
-    if (done) {
-      this.filter.set('all');
-      this.adding.set(false);
-    }
   }
 
   async remove(item: ShoppingItem): Promise<void> {
@@ -350,10 +481,56 @@ export class ShoppingComponent implements OnInit {
       confirmLabel: 'Sí, quitarlo',
     });
     if (!accepted) return;
+    await this.change(() => this.api.deleteShoppingItem(item.id), 'Quitado');
+  }
 
-    await this.feedback.run(async () => {
-      await this.api.deleteShoppingItem(item.id);
+  openShare(): void {
+    this.onlyMissing.set(false);
+    this.sharing.set(true);
+  }
+
+  async shareElsewhere(): Promise<void> {
+    const result = await shareText(this.message());
+    if (result === 'copied') this.feedback.success('Copiamos la lista. Pégala donde quieras.');
+    if (result === 'failed') this.feedback.error(null, 'No se pudo compartir la lista');
+  }
+
+  async copy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.message());
+      this.feedback.success('Lista copiada');
+    } catch (error) {
+      this.feedback.error(error, 'No se pudo copiar la lista');
+    }
+  }
+
+  async shareImage(): Promise<void> {
+    this.saving.set(true);
+    try {
+      const image = await listImage(this.eventTitle(), listSections(this.items(), this.onlyMissing()));
+      await sharePhoto(image, 'lista.png');
+    } catch (error) {
+      this.feedback.error(error, 'No se pudo crear la imagen');
+    }
+    this.saving.set(false);
+  }
+
+  private async change(action: () => Promise<unknown>, message?: string): Promise<boolean> {
+    this.saving.set(true);
+    const done = await this.feedback.run(async () => {
+      await action();
       this.items.set(await this.api.getShopping());
-    }, 'Quitado');
+    }, message);
+    this.saving.set(false);
+    return done;
+  }
+
+  private async refreshQuietly(): Promise<void> {
+    if (document.visibilityState !== 'visible' || this.saving() || this.loading()) return;
+    try {
+      this.items.set(await this.api.getShopping());
+    } catch {
+      // Sin internet un momento: se intenta en la siguiente vuelta.
+    }
   }
 }

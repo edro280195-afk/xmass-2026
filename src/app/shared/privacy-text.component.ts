@@ -17,6 +17,10 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       gastos, las listas de regalos, las fotos y las canciones. No pedimos correo, teléfono ni
       datos de tarjetas.
     </p>
+    <p class="mt-2 leading-relaxed">
+      Si activas los avisos, guardamos la dirección que tu navegador crea para poder mandártelos.
+      Los apagas cuando quieras desde tu perfil.
+    </p>
 
     <h2 class="heading mt-7 !text-xl">Quién lo puede ver</h2>
     <p class="mt-2 leading-relaxed">
