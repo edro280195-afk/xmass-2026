@@ -62,7 +62,7 @@ interface RsvpOption {
         @if (myFamily(); as mine) {
           <section class="section rise" style="--i: 3" aria-labelledby="home-title">
             <h2 id="home-title" class="heading">¿Quiénes van de tu casa?</h2>
-            <ul class="rows mt-2">
+            <ul class="rows mt-3">
               @for (person of mine.members; track person.id) {
                 <li class="py-4">
                   <p class="mb-2.5 font-bold">
@@ -119,7 +119,7 @@ interface RsvpOption {
         <section class="section !mt-6" aria-labelledby="all-title">
           <h2 id="all-title" class="heading">Quién viene</h2>
           <p class="lede mt-2">{{ totals() }}</p>
-          <ul class="rows mt-2">
+          <ul class="rows mt-3">
             @for (family of summaries(); track family.id) {
               <li class="row !items-start">
                 <app-family-avatar [emblem]="family.avatarEmoji" [color]="family.accentColor" />
@@ -127,7 +127,7 @@ interface RsvpOption {
                   <p class="font-bold">{{ family.alias }}</p>
                   <p class="meta">{{ family.name }}</p>
                   @if (family.going) {
-                    <p class="mt-1.5 text-sm">Van {{ family.going }}</p>
+                    <p class="mt-1.5 text-sm font-semibold text-snow">Van {{ family.going }}</p>
                   }
                   @if (family.waiting) {
                     <p class="meta mt-1">Falta saber de {{ family.waiting }}</p>

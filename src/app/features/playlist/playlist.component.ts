@@ -91,7 +91,7 @@ interface Player {
           <div class="skeleton h-14"></div>
         </div>
       } @else if (results() !== null) {
-        <section class="panel animate-fade-in mt-4 px-4 py-1" aria-label="Resultados">
+        <section class="animate-fade-in mt-4" aria-label="Resultados">
           <ul class="rows">
             @for (result of results(); track $index) {
               <li class="row">
@@ -143,11 +143,16 @@ interface Player {
         </div>
       } @else if (data(); as d) {
         <section class="section" aria-labelledby="songs-title">
-          <h2 id="songs-title" class="heading">Las de la familia</h2>
+          <div class="mb-2.5 flex items-center justify-between gap-2">
+            <h2 id="songs-title" class="heading">Las de la familia</h2>
+            @if (songs().length > 0) {
+              <span class="count-pill">{{ songs().length }}</span>
+            }
+          </div>
 
-          <ol class="rows mt-1">
+          <ol class="rows">
             @for (song of songs(); track song.id) {
-              <li>
+              <li class="transition-colors" [class.bg-glacier-200/[0.06]]="openSong() === song.id">
                 <div class="row">
                   <button
                     type="button"
@@ -167,13 +172,21 @@ interface Player {
                   </button>
                   <button
                     type="button"
-                    class="min-h-11 min-w-0 flex-1 text-left"
+                    class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
                     [attr.aria-expanded]="openSong() === song.id"
                     (click)="toggleSong(song.id)"
                   >
-                    <span class="block truncate font-bold">{{ song.title }}</span>
-                    <span class="meta block truncate">{{ song.artist }}</span>
-                    <span class="meta block truncate">La puso {{ addedBy(song) }}</span>
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-bold">{{ song.title }}</span>
+                      <span class="meta block truncate">{{ song.artist }}</span>
+                      <span class="meta block truncate">La puso {{ addedBy(song) }}</span>
+                    </span>
+                    <app-icon
+                      name="chevron"
+                      size="h-4 w-4"
+                      class="shrink-0 text-frost transition-transform duration-200"
+                      [class.rotate-90]="openSong() === song.id"
+                    />
                   </button>
                   <button
                     type="button"
@@ -191,7 +204,7 @@ interface Player {
                 </div>
 
                 @if (openSong() === song.id) {
-                  <div class="animate-fade-in flex flex-wrap items-center gap-x-5 pb-3 pl-16">
+                  <div class="animate-fade-in flex flex-wrap items-center gap-x-5 border-t border-glacier-200/12 bg-night-950/30 px-4 py-2">
                     <a class="link" [href]="youtubeSearch(song)" target="_blank" rel="noopener noreferrer">
                       Completa en YouTube
                       <app-icon name="external" size="h-4 w-4" />

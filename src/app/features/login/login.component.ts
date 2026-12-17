@@ -377,22 +377,17 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
               <h1 class="title mt-1">¿Quiénes son?</h1>
               <p class="lede mt-2">Anota a todos los de tu casa. La asistencia la confirman después.</p>
 
-              <ul class="mt-5 space-y-5">
+              <ul class="mt-5 space-y-3.5">
                 @for (person of people(); track person.id; let i = $index) {
-                  <li class="rise">
-                    <div class="flex items-center gap-2">
-                      <input
-                        class="field"
-                        maxlength="60"
-                        [attr.aria-label]="'Nombre de la persona ' + (i + 1)"
-                        [placeholder]="i === 0 ? 'Tu nombre' : 'Nombre'"
-                        [ngModel]="person.name"
-                        (ngModelChange)="updatePerson(person.id, { name: $event })"
-                      />
+                  <li class="rise rounded-2xl border border-glacier-200/22 bg-night-800/60 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                      <label class="field-label !mb-0" [attr.for]="'person-name-' + person.id">
+                        {{ i === 0 ? 'Persona 1 (tú)' : 'Persona ' + (i + 1) }}
+                      </label>
                       @if (people().length > 1) {
                         <button
                           type="button"
-                          class="icon-btn"
+                          class="icon-btn -my-2 -mr-2"
                           [attr.aria-label]="'Quitar a ' + (person.name || 'esta persona')"
                           (click)="removePerson(person.id)"
                         >
@@ -400,7 +395,15 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
                         </button>
                       }
                     </div>
-                    <div class="segmented mt-2 max-w-56">
+                    <input
+                      [id]="'person-name-' + person.id"
+                      class="field"
+                      maxlength="60"
+                      [placeholder]="i === 0 ? 'Tu nombre' : 'Nombre'"
+                      [ngModel]="person.name"
+                      (ngModelChange)="updatePerson(person.id, { name: $event })"
+                    />
+                    <div class="segmented mt-3">
                       <button type="button" [attr.aria-pressed]="person.isAdult" (click)="updatePerson(person.id, { isAdult: true })">
                         Adulto
                       </button>

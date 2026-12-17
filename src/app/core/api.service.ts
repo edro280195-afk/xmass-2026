@@ -228,10 +228,19 @@ export class ApiService {
   createExpense(payload: {
     description: string;
     amount: number;
+    paidByMemberId?: string | null;
+    paidByFamilyId?: string | null;
     shoppingItemId?: string | null;
     notes?: string;
   }) {
     return firstValueFrom(this.http.post(`${this.base}/expenses`, payload));
+  }
+
+  updateExpense(
+    id: string,
+    payload: { description?: string; amount?: number; notes?: string },
+  ) {
+    return firstValueFrom(this.http.patch(`${this.base}/expenses/${id}`, payload));
   }
 
   deleteExpense(id: string) {

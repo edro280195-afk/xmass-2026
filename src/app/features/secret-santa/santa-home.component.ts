@@ -23,7 +23,7 @@ import { SantaPlayer } from './santa.types';
       }
     </p>
 
-    <ul class="panel rows mt-4 px-4">
+    <ul class="rows mt-4">
       @for (person of people(); track person.id) {
         <li class="row">
           <button type="button" class="min-h-11 min-w-0 flex-1 text-left" (click)="openList.emit(person)">
@@ -33,8 +33,9 @@ import { SantaPlayer } from './santa.types';
             <span class="meta block" [class.!text-glacier-200]="!locked() && person.playing">
               {{ status(person) }}
             </span>
-            <span class="meta block underline decoration-glacier-200/40 underline-offset-4">
+            <span class="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-glacier-300">
               {{ listText(person) }}
+              <app-icon name="chevron" size="h-3.5 w-3.5" />
             </span>
           </button>
 

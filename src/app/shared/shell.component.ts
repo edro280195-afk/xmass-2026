@@ -222,7 +222,7 @@ export const FAMILY_COLORS = [
 
         <app-notify-invite class="mt-6" [permanent]="true" />
 
-        <div class="rows mt-6 border-t border-glacier-200/15">
+        <div class="rows mt-6">
           <a routerLink="/invitacion" class="row font-bold" (click)="profileOpen.set(false)">
             <app-icon name="share" class="text-glacier-300" />
             Invitar a alguien

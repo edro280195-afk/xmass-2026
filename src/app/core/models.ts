@@ -98,6 +98,8 @@ export interface ShoppingItem {
   notes: string;
   status: 'PENDING' | 'CLAIMED' | 'PURCHASED';
   estimatedCost: number | null;
+  expenseId: string | null;
+  actualCost: number | null;
   claimedByMemberId: string | null;
   claimedByFamilyId: string | null;
   claimedByMemberName: string | null;
@@ -142,8 +144,20 @@ export interface ExpenseItem {
   paidByMemberName: string | null;
   paidByFamilyName: string | null;
   paidByFamilyAlias: string | null;
+  shoppingItemId: string | null;
   notes: string;
   createdAt: string;
+}
+
+export interface UnpricedPurchase {
+  id: string;
+  title: string;
+  quantity: string;
+  claimedByMemberId: string | null;
+  claimedByFamilyId: string | null;
+  claimedByMemberName: string | null;
+  claimedByFamilyAlias: string | null;
+  claimedByFamilyEmoji: string | null;
 }
 
 export interface FamilyBalance {
@@ -170,6 +184,7 @@ export interface Settlement {
 
 export interface ExpensesResponse {
   expenses: ExpenseItem[];
+  unpricedItems?: UnpricedPurchase[];
   summary: {
     totalSpent: number;
     confirmedAdultsCount: number;

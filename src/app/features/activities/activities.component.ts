@@ -32,7 +32,7 @@ import { SheetComponent } from '../../shared/sheet.component';
         </button>
 
         @for (activity of activities(); track activity.id) {
-          <article class="section">
+          <article class="mt-8 border-t border-glacier-200/15 pt-7 first:mt-6 first:border-t-0 first:pt-0">
             <h2 class="heading">{{ activity.title }}</h2>
             @if (activity.scheduledTime) {
               <p class="font-display mt-1 text-glacier-200 italic">A las {{ clock(activity.scheduledTime) }}</p>
@@ -41,52 +41,54 @@ import { SheetComponent } from '../../shared/sheet.component';
               <p class="lede mt-2">{{ activity.description }}</p>
             }
 
-            <ul class="rows mt-3">
-              @for (need of activity.requirements; track need.id) {
-                <li class="row">
-                  @if (need.status === 'READY') {
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-night-900">
-                      <app-icon name="check" />
-                    </span>
-                  } @else if (need.status === 'CLAIMED') {
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-glacier-300 text-glacier-300">
-                      <app-icon name="users" size="h-4 w-4" />
-                    </span>
-                  } @else {
-                    <span class="h-9 w-9 shrink-0 rounded-full border-2 border-dashed border-glacier-200/40"></span>
-                  }
+            @if (activity.requirements.length > 0) {
+              <ul class="rows mt-3.5">
+                @for (need of activity.requirements; track need.id) {
+                  <li class="row">
+                    @if (need.status === 'READY') {
+                      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-snow text-night-900">
+                        <app-icon name="check" />
+                      </span>
+                    } @else if (need.status === 'CLAIMED') {
+                      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-glacier-300 text-glacier-300">
+                        <app-icon name="users" size="h-4 w-4" />
+                      </span>
+                    } @else {
+                      <span class="h-9 w-9 shrink-0 rounded-full border-2 border-dashed border-glacier-200/60 bg-night-950/35"></span>
+                    }
 
-                  <div class="min-w-0 flex-1">
-                    <p class="leading-snug font-semibold" [class.text-frost]="need.status === 'READY'">
-                      {{ need.itemName }}
-                    </p>
-                    <p class="meta">{{ needDetail(need) }}</p>
-                  </div>
+                    <div class="min-w-0 flex-1">
+                      <p class="leading-snug font-semibold" [class.text-frost]="need.status === 'READY'">
+                        {{ need.itemName }}
+                      </p>
+                      <p class="meta">{{ needDetail(need) }}</p>
+                    </div>
 
-                  @if (need.status === 'PENDING') {
-                    <button type="button" class="btn btn-secondary btn-sm shrink-0" (click)="act(need, 'CLAIM_SELF')">
-                      Yo lo llevo
-                    </button>
-                    @if (canEdit(activity)) {
-                      <button type="button" class="icon-btn -ml-2" [attr.aria-label]="'Quitar ' + need.itemName" (click)="removeNeed(need)">
+                    @if (need.status === 'PENDING') {
+                      <button type="button" class="btn btn-secondary btn-sm shrink-0" (click)="act(need, 'CLAIM_SELF')">
+                        Yo lo llevo
+                      </button>
+                      @if (canEdit(activity)) {
+                        <button type="button" class="icon-btn -mr-1.5 -ml-1" [attr.aria-label]="'Quitar ' + need.itemName" (click)="removeNeed(need)">
+                          <app-icon name="x" />
+                        </button>
+                      }
+                    } @else if (isMine(need)) {
+                      @if (need.status === 'CLAIMED') {
+                        <button type="button" class="btn btn-light btn-sm shrink-0" (click)="act(need, 'MARK_READY')">
+                          Ya lo tengo
+                        </button>
+                      }
+                      <button type="button" class="icon-btn -mr-1.5 -ml-1" [attr.aria-label]="'Dejar libre ' + need.itemName" (click)="act(need, 'UNCLAIM')">
                         <app-icon name="x" />
                       </button>
                     }
-                  } @else if (isMine(need)) {
-                    @if (need.status === 'CLAIMED') {
-                      <button type="button" class="btn btn-light btn-sm shrink-0" (click)="act(need, 'MARK_READY')">
-                        Ya lo tengo
-                      </button>
-                    }
-                    <button type="button" class="icon-btn -ml-2" [attr.aria-label]="'Dejar libre ' + need.itemName" (click)="act(need, 'UNCLAIM')">
-                      <app-icon name="x" />
-                    </button>
-                  }
-                </li>
-              }
-            </ul>
+                  </li>
+                }
+              </ul>
+            }
 
-            <form class="mt-2 flex gap-2" (ngSubmit)="addNeed(activity.id)">
+            <form class="mt-3 flex gap-2" (ngSubmit)="addNeed(activity.id)">
               <input
                 class="field"
                 maxlength="80"

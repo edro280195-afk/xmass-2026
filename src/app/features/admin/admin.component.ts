@@ -83,8 +83,13 @@ function realLink(url: string): string {
               }
 
               <div class="section">
-                <h2 class="heading">Falta que contesten</h2>
-                <ul class="rows mt-2">
+                <div class="mb-2.5 flex items-center justify-between gap-2">
+                  <h2 class="heading">Falta que contesten</h2>
+                  @if (unanswered().length > 0) {
+                    <span class="count-pill">{{ unanswered().length }}</span>
+                  }
+                </div>
+                <ul class="rows">
                   @for (home of unanswered(); track home.id) {
                     <li class="row">
                       <app-family-avatar [emblem]="home.avatarEmoji" [color]="home.accentColor" size="sm" />
@@ -94,7 +99,7 @@ function realLink(url: string): string {
                       </div>
                     </li>
                   } @empty {
-                    <li class="lede py-3">
+                    <li class="lede py-4">
                       {{ families().length > 0 ? 'Ya contestaron todos.' : 'Todavía no se registra nadie.' }}
                     </li>
                   }
@@ -127,17 +132,23 @@ function realLink(url: string): string {
                 <input id="ev-waze" name="waze" type="url" class="field" placeholder="https://waze.com/ul/..." [ngModel]="f.wazeUrl" (ngModelChange)="patch({ wazeUrl: $event })" />
 
                 <h2 class="heading section">El plan de la noche</h2>
-                <ol class="rows mt-1">
+                <ol class="rows mt-3">
                   @for (slot of f.itinerary; track slot.id; let i = $index) {
-                    <li class="py-5">
-                      <div class="flex items-center justify-between gap-2">
-                        <input class="field !w-44" type="time" [name]="'time-' + slot.id" [attr.aria-label]="'Hora del momento ' + (i + 1)" [ngModel]="slot.time" (ngModelChange)="patchSlot(slot.id, { time: $event })" />
-                        <button type="button" class="icon-btn" [attr.aria-label]="'Quitar ' + (slot.title || 'este momento')" (click)="removeSlot(slot.id)">
+                    <li class="py-4">
+                      <div class="mb-2.5 flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold tracking-wider text-glacier-200 uppercase">Momento {{ i + 1 }}</span>
+                        <button type="button" class="icon-btn -my-2 -mr-1.5" [attr.aria-label]="'Quitar ' + (slot.title || 'este momento')" (click)="removeSlot(slot.id)">
                           <app-icon name="trash" />
                         </button>
                       </div>
-                      <input class="field mt-2" maxlength="60" [name]="'title-' + slot.id" [attr.aria-label]="'Qué pasa en el momento ' + (i + 1)" placeholder="¿Qué pasa? La cena" [ngModel]="slot.title" (ngModelChange)="patchSlot(slot.id, { title: $event })" />
-                      <input class="field mt-2" maxlength="160" [name]="'detail-' + slot.id" [attr.aria-label]="'Detalle del momento ' + (i + 1)" placeholder="Detalle (opcional)" [ngModel]="slot.description ?? ''" (ngModelChange)="patchSlot(slot.id, { description: $event })" />
+                      <label class="field-label" [attr.for]="'slot-time-' + slot.id">Hora</label>
+                      <input [id]="'slot-time-' + slot.id" class="field !w-44" type="time" [name]="'time-' + slot.id" [ngModel]="slot.time" (ngModelChange)="patchSlot(slot.id, { time: $event })" />
+
+                      <label class="field-label mt-3" [attr.for]="'slot-title-' + slot.id">¿Qué pasa?</label>
+                      <input [id]="'slot-title-' + slot.id" class="field" maxlength="60" [name]="'title-' + slot.id" placeholder="La cena" [ngModel]="slot.title" (ngModelChange)="patchSlot(slot.id, { title: $event })" />
+
+                      <label class="field-label mt-3" [attr.for]="'slot-detail-' + slot.id">Detalle (opcional)</label>
+                      <input [id]="'slot-detail-' + slot.id" class="field" maxlength="160" [name]="'detail-' + slot.id" placeholder="Algo extra que deban saber" [ngModel]="slot.description ?? ''" (ngModelChange)="patchSlot(slot.id, { description: $event })" />
                     </li>
                   }
                 </ol>
@@ -148,7 +159,10 @@ function realLink(url: string): string {
 
                 <h2 class="heading section">El regalo</h2>
                 <label class="field-label mt-3" for="ev-budget">Lo más que se gasta en el amigo secreto</label>
-                <input id="ev-budget" name="budget" type="number" inputmode="numeric" min="0" step="50" class="field" [ngModel]="f.giftBudget" (ngModelChange)="patch({ giftBudget: $event })" />
+                <div class="relative">
+                  <span class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 font-bold text-night-700/75">$</span>
+                  <input id="ev-budget" name="budget" type="number" inputmode="numeric" min="0" step="50" class="field !pl-9" [ngModel]="f.giftBudget" (ngModelChange)="patch({ giftBudget: $event })" />
+                </div>
 
                 <h2 class="heading section">Los PIN</h2>
                 <div class="segmented mt-3">
@@ -227,7 +241,7 @@ function realLink(url: string): string {
         </form>
 
         <h3 class="heading mt-8 !text-xl">Quiénes son</h3>
-        <ul class="rows mt-1">
+        <ul class="rows mt-2.5">
           @for (person of home.members; track person.id) {
             <li class="row">
               <p class="min-w-0 flex-1 font-semibold">
@@ -240,7 +254,7 @@ function realLink(url: string): string {
                 {{ person.isAdult ? 'Adulto' : 'Peque' }}
               </button>
               @if (person.id !== auth.member()?.id) {
-                <button type="button" class="icon-btn -mr-3" [attr.aria-label]="'Quitar a ' + name(person)" (click)="removeMember(person)">
+                <button type="button" class="icon-btn -mr-1.5" [attr.aria-label]="'Quitar a ' + name(person)" (click)="removeMember(person)">
                   <app-icon name="trash" />
                 </button>
               }
@@ -248,7 +262,7 @@ function realLink(url: string): string {
           }
         </ul>
 
-        <form class="mt-2 flex gap-2" (ngSubmit)="addMember(home.id)">
+        <form class="mt-3 flex gap-2" (ngSubmit)="addMember(home.id)">
           <input name="newMember" class="field" maxlength="60" aria-label="Nombre de otra persona" placeholder="Agregar a alguien" [ngModel]="newMember()" (ngModelChange)="newMember.set($event)" />
           <button type="submit" class="btn btn-secondary !w-[3.25rem] shrink-0 !px-0" aria-label="Agregar" [disabled]="saving() || !newMember().trim()">
             <app-icon name="plus" />

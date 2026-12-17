@@ -121,7 +121,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
         <!-- Lo que te toca -->
         <section class="section rise" style="--i: 1" aria-labelledby="mine-title">
           <h2 id="mine-title" class="heading mb-3">Lo tuyo</h2>
-          <div class="panel px-5 py-1">
+          <div class="panel">
             <ul class="rows">
               @if (me(); as person) {
                 @if (person.rsvpStatus === 'PENDING') {
@@ -252,7 +252,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
           </div>
           <p class="lede">{{ attendanceText() }}</p>
 
-          <ul class="rows mt-2">
+          <ul class="rows mt-3">
             @for (family of familyAttendance(); track family.id) {
               <li class="row">
                 <app-family-avatar [emblem]="family.avatarEmoji" [color]="family.accentColor" />
@@ -279,7 +279,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
               Escribir
             </button>
           </div>
-          <ul class="rows">
+          <ul class="rows mt-2">
             @for (note of announcements(); track note.id) {
               <li class="py-4">
                 <div class="flex items-start gap-2">
@@ -287,7 +287,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
                   @if (auth.isAdmin() || note.authorMemberId === auth.member()?.id) {
                     <button
                       type="button"
-                      class="icon-btn -mt-2 -mr-3"
+                      class="icon-btn -mt-1 -mr-1.5"
                       [attr.aria-label]="'Borrar el aviso ' + note.title"
                       (click)="removeAnnouncement(note)"
                     >
@@ -299,7 +299,7 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
                 <p class="meta mt-2">{{ authorName(note) }}, {{ note.createdAt | date: "d 'de' MMMM" }}</p>
               </li>
             } @empty {
-              <li class="meta py-3">Aquí aparecen los recados para toda la familia.</li>
+              <li class="meta py-4">Aquí aparecen los recados para toda la familia.</li>
             }
           </ul>
         </section>

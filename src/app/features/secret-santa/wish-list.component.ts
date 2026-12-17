@@ -74,15 +74,27 @@ let nextId = 0;
       </form>
     }
 
-    <ul class="rows mt-2">
+    <ul class="rows mt-4">
       @for (wish of items(); track wish.id) {
-        <li class="py-3.5">
+        <li class="py-4">
           @if (editingId() === wish.id) {
-            <form class="animate-fade-in grid gap-2.5" (ngSubmit)="saveEdit(wish)">
-              <input name="title" class="field" maxlength="140" aria-label="Qué es" [ngModel]="draft().title" (ngModelChange)="patchDraft({ title: $event })" />
-              <input name="price" class="field" maxlength="40" aria-label="Precio aproximado" placeholder="Precio aproximado (opcional)" [ngModel]="draft().price" (ngModelChange)="patchDraft({ price: $event })" />
-              <input name="notes" class="field" maxlength="300" aria-label="Detalles" placeholder="Talla, color, detalles (opcional)" [ngModel]="draft().notes" (ngModelChange)="patchDraft({ notes: $event })" />
-              <input name="url" class="field" inputmode="url" aria-label="Enlace de la tienda" placeholder="Enlace de la tienda (opcional)" [ngModel]="draft().url" (ngModelChange)="patchDraft({ url: $event })" />
+            <form class="animate-fade-in grid gap-3" (ngSubmit)="saveEdit(wish)">
+              <div>
+                <label class="field-label" [attr.for]="'wish-title-' + wish.id">¿Qué es?</label>
+                <input [id]="'wish-title-' + wish.id" name="title" class="field" maxlength="140" [ngModel]="draft().title" (ngModelChange)="patchDraft({ title: $event })" />
+              </div>
+              <div>
+                <label class="field-label" [attr.for]="'wish-price-' + wish.id">Precio aproximado (opcional)</label>
+                <input [id]="'wish-price-' + wish.id" name="price" class="field" maxlength="40" placeholder="Ej. $450" [ngModel]="draft().price" (ngModelChange)="patchDraft({ price: $event })" />
+              </div>
+              <div>
+                <label class="field-label" [attr.for]="'wish-notes-' + wish.id">Detalles (opcional)</label>
+                <input [id]="'wish-notes-' + wish.id" name="notes" class="field" maxlength="300" placeholder="Talla, color o notas" [ngModel]="draft().notes" (ngModelChange)="patchDraft({ notes: $event })" />
+              </div>
+              <div>
+                <label class="field-label" [attr.for]="'wish-url-' + wish.id">Enlace de la tienda (opcional)</label>
+                <input [id]="'wish-url-' + wish.id" name="url" class="field" inputmode="url" placeholder="https://..." [ngModel]="draft().url" (ngModelChange)="patchDraft({ url: $event })" />
+              </div>
               <label class="btn btn-secondary cursor-pointer focus-within:outline-2 focus-within:outline-glacier-300">
                 <app-icon [name]="draft().photo ? 'check' : 'camera'" />
                 {{ draft().photo ? 'Foto lista' : 'Poner o cambiar la foto' }}
@@ -129,7 +141,7 @@ let nextId = 0;
                 }
               </div>
               @if (editable()) {
-                <button type="button" class="icon-btn -mt-1.5 -mr-3 shrink-0" [attr.aria-label]="'Editar ' + wish.title" (click)="startEdit(wish)">
+                <button type="button" class="icon-btn -mt-1 -mr-1.5 shrink-0" [attr.aria-label]="'Editar ' + wish.title" (click)="startEdit(wish)">
                   <app-icon name="edit" />
                 </button>
               }
@@ -137,7 +149,7 @@ let nextId = 0;
           }
         </li>
       } @empty {
-        <li class="meta py-3">{{ emptyText() }}</li>
+        <li class="meta py-4">{{ emptyText() }}</li>
       }
     </ul>
   `,
