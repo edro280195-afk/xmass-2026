@@ -83,47 +83,68 @@ const KEY_FONT = 'studio_font';
   host: {
     '(document:keydown.escape)': 'onEscape()',
     '(window:resize)': 'onResize()',
+    '(window:orientationchange)': 'onResize()',
   },
   template: `
     <div
-      class="fixed inset-0 z-50 flex h-[100dvh] flex-col bg-night-950 select-none"
+      class="fixed inset-0 z-50 flex h-[100dvh] w-screen overflow-hidden bg-night-950 select-none"
+      [class]="landscape() ? 'flex-row' : 'flex-col'"
       role="dialog"
       aria-modal="true"
       aria-label="Cámara navideña"
     >
-      <!-- Barra superior de controles -->
-      <header class="flex shrink-0 items-center justify-between gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.45rem)] pb-2">
+      <!-- Barra superior (vertical) / Carril izquierdo (horizontal) -->
+      <header
+        class="flex shrink-0 items-center justify-between gap-2"
+        [class]="
+          landscape()
+            ? 'w-[4.25rem] flex-col py-2.5 pr-1.5 pl-[max(env(safe-area-inset-left),0.65rem)]'
+            : 'flex-row px-3 pt-[calc(env(safe-area-inset-top)+0.45rem)] pb-2'
+        "
+      >
         <button
           type="button"
-          class="icon-btn bg-night-900/70"
+          class="icon-btn shrink-0 bg-night-900/75"
+          [class]="landscape() ? '!h-10 !w-10' : ''"
           aria-label="Cerrar cámara"
           [disabled]="uploading()"
           (click)="close()"
         >
-          <app-icon name="x" size="h-6 w-6" />
+          <app-icon name="x" [size]="landscape() ? 'h-5 w-5' : 'h-6 w-6'" />
         </button>
 
         @if (screen() === 'camera') {
-          <div class="flex items-center gap-1.5">
+          <div
+            class="flex items-center gap-1.5"
+            [class]="landscape() ? 'flex-col' : 'flex-row'"
+          >
             <button
               type="button"
-              class="flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition active:scale-95"
+              class="flex items-center justify-center rounded-full border text-xs font-bold transition active:scale-95"
               [class]="
-                timerSec() > 0
+                (landscape() ? 'h-10 w-10 px-0' : 'h-10 gap-1.5 px-3') +
+                ' ' +
+                (timerSec() > 0
                   ? 'border-snow bg-snow text-night-900'
-                  : 'border-glacier-200/25 bg-night-900/70 text-snow'
+                  : 'border-glacier-200/25 bg-night-900/75 text-snow')
               "
               [disabled]="recording()"
               aria-label="Cambiar temporizador"
               (click)="cycleTimer()"
             >
-              <app-icon name="clock" size="h-4 w-4" />
-              <span>{{ timerSec() > 0 ? timerSec() + ' s' : 'Off' }}</span>
+              @if (landscape() && timerSec() > 0) {
+                <span class="tabular-nums">{{ timerSec() }}s</span>
+              } @else {
+                <app-icon name="clock" size="h-4 w-4" />
+                @if (!landscape()) {
+                  <span>{{ timerSec() > 0 ? timerSec() + ' s' : 'Off' }}</span>
+                }
+              }
             </button>
 
             <button
               type="button"
-              class="icon-btn !h-10 !w-10 border border-glacier-200/20 bg-night-900/70"
+              class="icon-btn !h-10 !w-10 border border-glacier-200/20 bg-night-900/75"
               [attr.aria-label]="soundOn() ? 'Silenciar sonidos' : 'Activar sonidos'"
               (click)="toggleSound()"
             >
@@ -137,7 +158,7 @@ const KEY_FONT = 'studio_font';
                 [class]="
                   torchOn()
                     ? 'border-glow bg-glow text-night-950'
-                    : 'border-glacier-200/20 bg-night-900/70 text-snow'
+                    : 'border-glacier-200/20 bg-night-900/75 text-snow'
                 "
                 [attr.aria-pressed]="torchOn()"
                 aria-label="Encender o apagar linterna"
@@ -150,7 +171,7 @@ const KEY_FONT = 'studio_font';
             @if (canFlip()) {
               <button
                 type="button"
-                class="icon-btn !h-10 !w-10 border border-glacier-200/20 bg-night-900/70"
+                class="icon-btn !h-10 !w-10 border border-glacier-200/20 bg-night-900/75"
                 [disabled]="recording() || busy()"
                 aria-label="Voltear cámara"
                 (click)="flip()"
@@ -159,7 +180,7 @@ const KEY_FONT = 'studio_font';
               </button>
             }
           </div>
-        } @else {
+        } @else if (!landscape()) {
           <p class="font-display text-lg font-bold italic text-snow">
             @if (recordedVideo(); as v) {
               Tu video ({{ formatClock(v.durationMs) }})
@@ -173,9 +194,12 @@ const KEY_FONT = 'studio_font';
         }
       </header>
 
-      <!-- Escenario principal: Visor en vivo o Revisión -->
-      <div class="relative min-h-0 flex-1">
-        <div class="absolute inset-x-2 inset-y-0 flex items-center justify-center [container-type:size]">
+      <!-- Escenario principal (mismo nodo DOM en vertical y horizontal para no cortar la cámara al girar) -->
+      <div class="relative min-h-0 min-w-0 flex-1">
+        <div
+          class="absolute flex items-center justify-center [container-type:size]"
+          [class]="landscape() ? 'inset-x-1 inset-y-2' : 'inset-x-2 inset-y-0'"
+        >
           @if (screen() === 'camera') {
             <div
               class="relative overflow-hidden rounded-2xl bg-night-900 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
@@ -216,14 +240,14 @@ const KEY_FONT = 'studio_font';
 
               <!-- Indicador de nombre de marco al deslizar -->
               @if (frameToast()) {
-                <div class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full border border-glacier-200/35 bg-night-950/80 px-4 py-1.5 text-sm font-bold text-snow backdrop-blur-md animate-fade-in">
+                <div class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-glacier-200/35 bg-night-950/80 px-4 py-1.5 text-sm font-bold text-snow backdrop-blur-md animate-fade-in">
                   {{ frameToast() }}
                 </div>
               }
 
               <!-- Indicador REC con reloj en vivo -->
               @if (recording()) {
-                <div class="pointer-events-none absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-night-950/82 px-3.5 py-1.5 text-xs font-bold tracking-wide text-snow backdrop-blur-md">
+                <div class="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-night-950/82 px-3.5 py-1.5 text-xs font-bold tracking-wide text-snow backdrop-blur-md">
                   <span class="h-2.5 w-2.5 rounded-full bg-berry-500 animate-pulse"></span>
                   <span class="tabular-nums">{{ formatClock(recElapsedMs()) }} / {{ formatClock(videoSeconds() * 1000) }}</span>
                 </div>
@@ -231,7 +255,7 @@ const KEY_FONT = 'studio_font';
 
               <!-- Progreso de 4 fotos en modo Collage -->
               @if (collageShotsDone() !== null) {
-                <div class="pointer-events-none absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-night-950/80 px-4 py-2 backdrop-blur-md">
+                <div class="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-night-950/80 px-4 py-2 backdrop-blur-md">
                   @for (step of [0, 1, 2, 3]; track step) {
                     <span
                       class="h-2.5 w-2.5 rounded-full transition-all"
@@ -250,7 +274,8 @@ const KEY_FONT = 'studio_font';
               <!-- Cuenta regresiva gigante -->
               @if (countdown() > 0) {
                 <p
-                  class="pointer-events-none absolute inset-0 grid place-items-center font-display text-[8.5rem] font-bold text-snow [text-shadow:0_6px_32px_rgba(0,0,0,0.85)] animate-fade-in"
+                  class="pointer-events-none absolute inset-0 grid place-items-center font-display font-bold text-snow [text-shadow:0_6px_32px_rgba(0,0,0,0.85)] animate-fade-in"
+                  [class]="landscape() ? 'text-[5.5rem]' : 'text-[8.5rem]'"
                   aria-live="assertive"
                 >
                   {{ countdown() }}
@@ -259,26 +284,26 @@ const KEY_FONT = 'studio_font';
 
               <!-- Estado de arranque -->
               @if (cameraStatus() === 'starting') {
-                <div class="absolute inset-0 flex flex-col items-center justify-center bg-night-950/85 p-6 text-center">
+                <div class="absolute inset-0 flex flex-col items-center justify-center bg-night-950/85 p-4 text-center">
                   <span class="h-10 w-10 rounded-full border-3 border-glacier-300/30 border-t-glacier-300 animate-spin"></span>
-                  <p class="mt-4 text-sm font-semibold text-mist">Abriendo cámara...</p>
+                  <p class="mt-3 text-sm font-semibold text-mist">Abriendo cámara...</p>
                 </div>
               }
 
               <!-- Pantalla clara de error o permisos -->
               @if (cameraStatus() === 'error') {
-                <div class="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-night-900/95 p-6 text-center">
-                  <app-icon name="camera" size="h-11 w-11" class="text-glacier-300" />
-                  <p class="mt-3 text-lg font-bold text-snow">{{ cameraErrorTitle() }}</p>
-                  <p class="meta mt-1.5 max-w-xs">{{ cameraErrorText() }}</p>
+                <div class="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-night-900/95 p-5 text-center">
+                  <app-icon name="camera" size="h-10 w-10" class="text-glacier-300" />
+                  <p class="mt-2.5 text-base font-bold text-snow">{{ cameraErrorTitle() }}</p>
+                  <p class="meta mt-1 max-w-xs text-xs">{{ cameraErrorText() }}</p>
                   @if (cameraErrorSteps().length > 0) {
-                    <ol class="mt-3 max-w-xs list-decimal space-y-1 pl-5 text-left text-xs text-mist">
+                    <ol class="mt-2.5 max-w-xs list-decimal space-y-1 pl-5 text-left text-xs text-mist">
                       @for (step of cameraErrorSteps(); track step) {
                         <li>{{ step }}</li>
                       }
                     </ol>
                   }
-                  <div class="mt-5 flex flex-wrap justify-center gap-2">
+                  <div class="mt-4 flex flex-wrap justify-center gap-2">
                     <button type="button" class="btn btn-primary btn-sm" (click)="retryCamera()">
                       Intentar de nuevo
                     </button>
@@ -293,7 +318,8 @@ const KEY_FONT = 'studio_font';
             <!-- Revisión de foto / collage o video grabado -->
             @if (recordedVideo(); as vid) {
               <div
-                class="relative flex max-h-full max-w-full items-center justify-center overflow-hidden rounded-2xl bg-night-900 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+                class="relative flex items-center justify-center overflow-hidden rounded-2xl bg-night-900 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+                [style.width]="vid.landscape ? 'min(100cqw, 133.33cqh)' : 'min(100cqw, 75cqh)'"
                 [style.aspect-ratio]="vid.landscape ? '4 / 3' : '3 / 4'"
               >
                 <video
@@ -302,7 +328,7 @@ const KEY_FONT = 'studio_font';
                   autoplay
                   loop
                   playsinline
-                  class="max-h-full max-w-full rounded-2xl object-contain"
+                  class="h-full w-full rounded-2xl object-contain"
                 ></video>
               </div>
             } @else {
@@ -315,10 +341,140 @@ const KEY_FONT = 'studio_font';
             }
           }
         </div>
+
+        <!-- En horizontal, los paneles de Marcos y Texto flotan sobre el escenario sin aplastar el visor -->
+        @if (landscape() && openPanel() === 'frames' && !recordedVideo()) {
+          <div class="animate-fade-in absolute inset-x-2 bottom-2 z-30 rounded-2xl border border-glacier-200/25 bg-night-900/92 py-2 shadow-[0_14px_38px_rgba(0,0,0,0.75)] backdrop-blur-xl">
+            <div class="mb-1 flex items-center justify-between px-3">
+              <span class="text-xs font-bold text-snow">Elige tu marco</span>
+              <button type="button" class="link !min-h-7 !text-xs" (click)="openPanel.set('none')">
+                Listo
+              </button>
+            </div>
+            <div class="overflow-x-auto [scrollbar-width:none]">
+              <div class="mx-auto flex w-max gap-2 px-3" role="radiogroup" aria-label="Elige el marco navideño">
+                @for (option of frames; track option.id) {
+                  <button
+                    type="button"
+                    role="radio"
+                    class="flex w-[4.5rem] flex-col items-center gap-1"
+                    [attr.aria-checked]="frame() === option.id"
+                    (click)="chooseFrame(option.id)"
+                  >
+                    <span
+                      class="block h-[3.25rem] w-[4.35rem] overflow-hidden rounded-lg bg-night-800 ring-2 transition duration-200"
+                      [class]="
+                        frame() === option.id
+                          ? 'ring-snow -translate-y-0.5 shadow-[0_6px_18px_rgba(56,189,248,0.45)]'
+                          : 'ring-glacier-200/15 opacity-75'
+                      "
+                    >
+                      @if (thumbnails(); as thumbs) {
+                        <img [src]="thumbs[option.id]" alt="" class="h-full w-full object-cover" />
+                      }
+                    </span>
+                    <span
+                      class="text-[0.65rem] leading-tight font-bold whitespace-nowrap"
+                      [class]="frame() === option.id ? 'text-snow' : 'text-mist'"
+                    >
+                      {{ option.name }}
+                    </span>
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        }
+
+        @if (landscape() && openPanel() === 'text' && !recordedVideo()) {
+          <div class="animate-fade-in absolute inset-x-2 bottom-2 z-30 max-h-[88%] overflow-y-auto rounded-2xl border border-glacier-200/25 bg-night-900/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold text-snow">Texto en tu marco</p>
+                <button type="button" class="link !min-h-7 !text-xs" (click)="openPanel.set('none')">
+                  Listo
+                </button>
+              </div>
+              @if (isBareFrame()) {
+                <p class="meta text-xs">
+                  Elige cualquier marco para ver tu texto sobre la foto o video.
+                </p>
+              } @else {
+                <div class="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                  @for (phrase of quickPhrases; track phrase) {
+                    <button
+                      type="button"
+                      class="chip !min-h-7 shrink-0 !px-2.5 !text-[0.7rem]"
+                      [attr.aria-pressed]="frameTitle() === phrase"
+                      (click)="setFrameTitle(phrase)"
+                    >
+                      {{ phrase }}
+                    </button>
+                  }
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    maxlength="44"
+                    class="field !min-h-9 !py-1 !text-xs"
+                    aria-label="Título en el marco"
+                    placeholder="Frase principal"
+                    [ngModel]="frameTitle()"
+                    (ngModelChange)="setFrameTitle($event)"
+                  />
+                  <input
+                    type="text"
+                    maxlength="48"
+                    class="field !min-h-9 !py-1 !text-xs"
+                    aria-label="Firma o subtítulo en el marco"
+                    placeholder="Firma o familia (opcional)"
+                    [ngModel]="frameSubtitle()"
+                    (ngModelChange)="setFrameSubtitle($event)"
+                  />
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="meta mr-1 text-[0.7rem]">Letra:</span>
+                  @for (opt of fontStyles; track opt.id) {
+                    <button
+                      type="button"
+                      class="chip !min-h-7 !px-2.5 !text-[0.7rem]"
+                      [attr.aria-pressed]="fontStyle() === opt.id"
+                      (click)="setFontStyle(opt.id)"
+                    >
+                      {{ opt.label }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
       </div>
 
-      <!-- Panel desplegable de Marcos o Texto personalizado -->
-      @if (openPanel() === 'frames' && !recordedVideo()) {
+      <!-- En horizontal: pastilla vertical de Zoom entre el visor y el carril derecho (cero traslape con el marco) -->
+      @if (landscape() && screen() === 'camera' && cameraStatus() === 'ready') {
+        <div class="flex shrink-0 items-center px-1">
+          <div class="flex flex-col items-center gap-1 rounded-full border border-glacier-200/20 bg-night-900/90 p-1">
+            @for (z of landscapeZoomLevels; track z) {
+              <button
+                type="button"
+                class="grid h-7 w-8 place-items-center rounded-full text-[0.7rem] font-bold tabular-nums transition"
+                [class]="
+                  zoom() === z
+                    ? 'bg-snow text-night-950'
+                    : 'text-mist hover:text-snow'
+                "
+                (click)="setZoom(z)"
+              >
+                {{ z === 0.5 ? '.5×' : z + '×' }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Panel desplegable de Marcos o Texto (solo en vertical) -->
+      @if (!landscape() && openPanel() === 'frames' && !recordedVideo()) {
         <div class="animate-fade-in shrink-0 border-t border-glacier-200/15 bg-night-900/95 py-2.5 backdrop-blur-md">
           <div class="overflow-x-auto [scrollbar-width:none]">
             <div class="mx-auto flex w-max gap-2.5 px-3" role="radiogroup" aria-label="Elige el marco navideño">
@@ -355,7 +511,7 @@ const KEY_FONT = 'studio_font';
         </div>
       }
 
-      @if (openPanel() === 'text' && !recordedVideo()) {
+      @if (!landscape() && openPanel() === 'text' && !recordedVideo()) {
         <div class="animate-fade-in shrink-0 border-t border-glacier-200/20 bg-night-900/96 px-4 py-3 backdrop-blur-md">
           <div class="mx-auto max-w-lg space-y-2.5">
             <div class="flex items-center justify-between">
@@ -374,7 +530,6 @@ const KEY_FONT = 'studio_font';
                 Elige cualquier marco para ver tu texto sobre la foto o video.
               </p>
             } @else {
-              <!-- Frases rápidas de 1 toque -->
               <div class="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
                 @for (phrase of quickPhrases; track phrase) {
                   <button
@@ -427,123 +582,84 @@ const KEY_FONT = 'studio_font';
         </div>
       }
 
-      <!-- Controles inferiores -->
-      <footer class="mx-auto w-full max-w-lg shrink-0 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.85rem)]">
+      <!-- Controles inferiores (vertical) / Carril derecho de disparo (horizontal) -->
+      <footer
+        class="shrink-0"
+        [class]="
+          landscape()
+            ? (screen() === 'review' ? 'w-[12rem]' : 'w-[9.75rem]') +
+              ' flex flex-col items-center justify-between py-2.5 pl-1.5 pr-[max(env(safe-area-inset-right),0.75rem)]'
+            : 'mx-auto w-full max-w-lg px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.85rem)]'
+        "
+      >
         @if (screen() === 'camera') {
-          <!-- Pastilla de Zoom fuera del marco para no tapar nunca el texto ni los adornos -->
-          @if (cameraStatus() === 'ready') {
-            <div class="mb-2 flex justify-center">
-              <div class="inline-flex items-center gap-1 rounded-full border border-glacier-200/20 bg-night-900/90 p-1">
-                @for (z of zoomLevels; track z) {
+          @if (landscape()) {
+            <!-- Modo horizontal: selector arriba, disparador al centro, galería/marcos/texto abajo -->
+            <div class="flex w-full flex-col items-center gap-1.5">
+              @if (!recording()) {
+                <div class="segmented w-full !p-0.5" role="tablist" aria-label="Modo de captura">
                   <button
                     type="button"
-                    class="grid h-7 min-w-9 place-items-center rounded-full px-2 text-xs font-bold tabular-nums transition"
-                    [class]="
-                      zoom() === z
-                        ? 'bg-snow text-night-950'
-                        : 'text-mist hover:text-snow'
-                    "
-                    (click)="setZoom(z)"
+                    role="tab"
+                    class="!min-h-8 !px-1 !text-[0.68rem]"
+                    [attr.aria-pressed]="captureMode() === 'photo'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('photo')"
                   >
-                    {{ z === 0.5 ? '.5×' : z + '×' }}
+                    Foto
                   </button>
-                }
-              </div>
-            </div>
-          }
+                  <button
+                    type="button"
+                    role="tab"
+                    class="!min-h-8 !px-1 !text-[0.68rem]"
+                    [attr.aria-pressed]="captureMode() === 'collage'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('collage')"
+                  >
+                    4×
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="!min-h-8 !px-1 !text-[0.68rem]"
+                    [attr.aria-pressed]="captureMode() === 'video'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('video')"
+                  >
+                    Video
+                  </button>
+                </div>
 
-          <!-- Selector de duración de video (10, 15 y 30 s) -->
-          @if (captureMode() === 'video' && !recording()) {
-            <div class="mb-2.5 flex items-center justify-center gap-1.5 animate-fade-in">
-              <span class="meta mr-1 text-xs font-semibold">Duración:</span>
-              @for (sec of videoDurations; track sec) {
-                <button
-                  type="button"
-                  class="min-h-8 rounded-full border px-3.5 text-xs font-bold tabular-nums transition active:scale-95"
-                  [class]="
-                    videoSeconds() === sec
-                      ? 'border-berry-500 bg-berry-600 text-white shadow-[0_4px_14px_rgba(217,4,41,0.5)]'
-                      : 'border-glacier-200/25 bg-night-900/80 text-mist'
-                  "
-                  [attr.aria-pressed]="videoSeconds() === sec"
-                  (click)="setVideoDuration(sec)"
-                >
-                  {{ sec }} s
-                </button>
+                @if (captureMode() === 'video') {
+                  <div class="flex items-center justify-center gap-1 animate-fade-in">
+                    @for (sec of videoDurations; track sec) {
+                      <button
+                        type="button"
+                        class="min-h-7 rounded-full border px-2 text-[0.68rem] font-bold tabular-nums transition active:scale-95"
+                        [class]="
+                          videoSeconds() === sec
+                            ? 'border-berry-500 bg-berry-600 text-white'
+                            : 'border-glacier-200/25 bg-night-900/80 text-mist'
+                        "
+                        [attr.aria-pressed]="videoSeconds() === sec"
+                        (click)="setVideoDuration(sec)"
+                      >
+                        {{ sec }}s
+                      </button>
+                    }
+                  </div>
+                }
+              } @else {
+                <span class="rounded-full bg-berry-600/20 px-2.5 py-1 text-[0.7rem] font-bold text-berry-500">
+                  Grabando
+                </span>
               }
             </div>
-          }
 
-          <!-- Pestañas de modo: Foto | Collage | Video -->
-          @if (!recording()) {
-            <div class="mb-3 flex justify-center">
-              <div class="segmented w-full max-w-[19rem]" role="tablist" aria-label="Modo de captura">
-                <button
-                  type="button"
-                  role="tab"
-                  class="!min-h-9 !text-xs"
-                  [attr.aria-pressed]="captureMode() === 'photo'"
-                  [disabled]="busy()"
-                  (click)="setCaptureMode('photo')"
-                >
-                  Foto
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  class="!min-h-9 !text-xs"
-                  [attr.aria-pressed]="captureMode() === 'collage'"
-                  [disabled]="busy()"
-                  (click)="setCaptureMode('collage')"
-                >
-                  Collage 4
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  class="!min-h-9 !text-xs"
-                  [attr.aria-pressed]="captureMode() === 'video'"
-                  [disabled]="busy()"
-                  (click)="setCaptureMode('video')"
-                >
-                  Video
-                </button>
-              </div>
-            </div>
-          }
-
-          <!-- Fila de disparo: Galería + Botón principal + Marcos/Texto -->
-          <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                class="icon-btn border border-glacier-200/25 bg-night-900/80"
-                [disabled]="recording() || busy()"
-                aria-label="Elegir fotos de mi galería"
-                (click)="gallery.click()"
-              >
-                <app-icon name="image" size="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                class="icon-btn border transition"
-                [class]="
-                  openPanel() === 'frames'
-                    ? 'border-snow bg-snow text-night-900'
-                    : 'border-glacier-200/25 bg-night-900/80 text-snow'
-                "
-                [disabled]="recording()"
-                aria-label="Elegir marco navideño"
-                (click)="togglePanel('frames')"
-              >
-                <app-icon name="frame" size="h-5 w-5" />
-              </button>
-            </div>
-
-            <!-- Disparador principal con aro SVG de progreso para video -->
+            <!-- Disparador principal (horizontal) -->
             <button
               type="button"
-              class="relative grid h-[4.75rem] w-[4.75rem] place-items-center rounded-full transition active:scale-92 disabled:opacity-40"
+              class="relative grid h-[4.5rem] w-[4.5rem] place-items-center rounded-full transition active:scale-92 disabled:opacity-40"
               [attr.aria-label]="shutterLabel()"
               [disabled]="cameraStatus() !== 'ready' && !recording()"
               (click)="onShutter()"
@@ -571,24 +687,48 @@ const KEY_FONT = 'studio_font';
               </svg>
 
               @if (recording()) {
-                <span class="block h-7 w-7 rounded-md bg-berry-600 shadow-[0_0_20px_rgba(239,35,60,0.75)]"></span>
+                <span class="block h-6 w-6 rounded-md bg-berry-600 shadow-[0_0_20px_rgba(239,35,60,0.75)]"></span>
               } @else if (captureMode() === 'video') {
-                <span class="grid h-14 w-14 place-items-center rounded-full bg-berry-600 text-white shadow-[0_0_24px_rgba(217,4,41,0.6)]">
-                  <app-icon name="video" size="h-6 w-6" />
+                <span class="grid h-13 w-13 place-items-center rounded-full bg-berry-600 text-white shadow-[0_0_24px_rgba(217,4,41,0.6)]">
+                  <app-icon name="video" size="h-5 w-5" />
                 </span>
               } @else if (captureMode() === 'collage') {
-                <span class="grid h-14 w-14 place-items-center rounded-full bg-snow text-night-950">
-                  <app-icon name="grid" size="h-6 w-6" />
+                <span class="grid h-13 w-13 place-items-center rounded-full bg-snow text-night-950">
+                  <app-icon name="grid" size="h-5 w-5" />
                 </span>
               } @else {
-                <span class="block h-14 w-14 rounded-full bg-snow shadow-[0_0_24px_rgba(244,249,255,0.4)]"></span>
+                <span class="block h-13 w-13 rounded-full bg-snow shadow-[0_0_24px_rgba(244,249,255,0.4)]"></span>
               }
             </button>
 
-            <div class="flex items-center justify-end gap-1.5">
+            <!-- Herramientas rápidas: Galería, Marcos y Texto -->
+            <div class="flex items-center justify-center gap-1.5">
               <button
                 type="button"
-                class="flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition active:scale-95"
+                class="icon-btn !h-10 !w-10 border border-glacier-200/25 bg-night-900/80"
+                [disabled]="recording() || busy()"
+                aria-label="Elegir fotos de mi galería"
+                (click)="gallery.click()"
+              >
+                <app-icon name="image" size="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                class="icon-btn !h-10 !w-10 border transition"
+                [class]="
+                  openPanel() === 'frames'
+                    ? 'border-snow bg-snow text-night-900'
+                    : 'border-glacier-200/25 bg-night-900/80 text-snow'
+                "
+                [disabled]="recording()"
+                aria-label="Elegir marco navideño"
+                (click)="togglePanel('frames')"
+              >
+                <app-icon name="frame" size="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                class="icon-btn !h-10 !w-10 border transition"
                 [class]="
                   openPanel() === 'text'
                     ? 'border-snow bg-snow text-night-900'
@@ -599,14 +739,187 @@ const KEY_FONT = 'studio_font';
                 (click)="togglePanel('text')"
               >
                 <app-icon name="type" size="h-4 w-4" />
-                <span>Texto</span>
               </button>
             </div>
-          </div>
+          } @else {
+            <!-- Modo vertical -->
+            @if (cameraStatus() === 'ready') {
+              <div class="mb-2 flex justify-center">
+                <div class="inline-flex items-center gap-1 rounded-full border border-glacier-200/20 bg-night-900/90 p-1">
+                  @for (z of zoomLevels; track z) {
+                    <button
+                      type="button"
+                      class="grid h-7 min-w-9 place-items-center rounded-full px-2 text-xs font-bold tabular-nums transition"
+                      [class]="
+                        zoom() === z
+                          ? 'bg-snow text-night-950'
+                          : 'text-mist hover:text-snow'
+                      "
+                      (click)="setZoom(z)"
+                    >
+                      {{ z === 0.5 ? '.5×' : z + '×' }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- Selector de duración de video (10, 15 y 30 s) -->
+            @if (captureMode() === 'video' && !recording()) {
+              <div class="mb-2.5 flex items-center justify-center gap-1.5 animate-fade-in">
+                <span class="meta mr-1 text-xs font-semibold">Duración:</span>
+                @for (sec of videoDurations; track sec) {
+                  <button
+                    type="button"
+                    class="min-h-8 rounded-full border px-3.5 text-xs font-bold tabular-nums transition active:scale-95"
+                    [class]="
+                      videoSeconds() === sec
+                        ? 'border-berry-500 bg-berry-600 text-white shadow-[0_4px_14px_rgba(217,4,41,0.5)]'
+                        : 'border-glacier-200/25 bg-night-900/80 text-mist'
+                    "
+                    [attr.aria-pressed]="videoSeconds() === sec"
+                    (click)="setVideoDuration(sec)"
+                  >
+                    {{ sec }} s
+                  </button>
+                }
+              </div>
+            }
+
+            <!-- Pestañas de modo: Foto | Collage | Video -->
+            @if (!recording()) {
+              <div class="mb-3 flex justify-center">
+                <div class="segmented w-full max-w-[19rem]" role="tablist" aria-label="Modo de captura">
+                  <button
+                    type="button"
+                    role="tab"
+                    class="!min-h-9 !text-xs"
+                    [attr.aria-pressed]="captureMode() === 'photo'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('photo')"
+                  >
+                    Foto
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="!min-h-9 !text-xs"
+                    [attr.aria-pressed]="captureMode() === 'collage'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('collage')"
+                  >
+                    Collage 4
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    class="!min-h-9 !text-xs"
+                    [attr.aria-pressed]="captureMode() === 'video'"
+                    [disabled]="busy()"
+                    (click)="setCaptureMode('video')"
+                  >
+                    Video
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- Fila de disparo: Galería + Botón principal + Marcos/Texto -->
+            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="icon-btn border border-glacier-200/25 bg-night-900/80"
+                  [disabled]="recording() || busy()"
+                  aria-label="Elegir fotos de mi galería"
+                  (click)="gallery.click()"
+                >
+                  <app-icon name="image" size="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn border transition"
+                  [class]="
+                    openPanel() === 'frames'
+                      ? 'border-snow bg-snow text-night-900'
+                      : 'border-glacier-200/25 bg-night-900/80 text-snow'
+                  "
+                  [disabled]="recording()"
+                  aria-label="Elegir marco navideño"
+                  (click)="togglePanel('frames')"
+                >
+                  <app-icon name="frame" size="h-5 w-5" />
+                </button>
+              </div>
+
+              <!-- Disparador principal con aro SVG de progreso para video -->
+              <button
+                type="button"
+                class="relative grid h-[4.75rem] w-[4.75rem] place-items-center rounded-full transition active:scale-92 disabled:opacity-40"
+                [attr.aria-label]="shutterLabel()"
+                [disabled]="cameraStatus() !== 'ready' && !recording()"
+                (click)="onShutter()"
+              >
+                <svg class="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 100 100">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="46"
+                    fill="none"
+                    stroke="rgba(244,249,255,0.35)"
+                    stroke-width="5"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="46"
+                    fill="none"
+                    [attr.stroke]="recording() ? '#ef233c' : '#f4f9ff'"
+                    stroke-width="5"
+                    stroke-linecap="round"
+                    [attr.stroke-dasharray]="ringCircumference"
+                    [attr.stroke-dashoffset]="recording() ? ringDashOffset() : 0"
+                  />
+                </svg>
+
+                @if (recording()) {
+                  <span class="block h-7 w-7 rounded-md bg-berry-600 shadow-[0_0_20px_rgba(239,35,60,0.75)]"></span>
+                } @else if (captureMode() === 'video') {
+                  <span class="grid h-14 w-14 place-items-center rounded-full bg-berry-600 text-white shadow-[0_0_24px_rgba(217,4,41,0.6)]">
+                    <app-icon name="video" size="h-6 w-6" />
+                  </span>
+                } @else if (captureMode() === 'collage') {
+                  <span class="grid h-14 w-14 place-items-center rounded-full bg-snow text-night-950">
+                    <app-icon name="grid" size="h-6 w-6" />
+                  </span>
+                } @else {
+                  <span class="block h-14 w-14 rounded-full bg-snow shadow-[0_0_24px_rgba(244,249,255,0.4)]"></span>
+                }
+              </button>
+
+              <div class="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  class="flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition active:scale-95"
+                  [class]="
+                    openPanel() === 'text'
+                      ? 'border-snow bg-snow text-night-900'
+                      : 'border-glacier-200/25 bg-night-900/80 text-snow'
+                  "
+                  [disabled]="recording() || isBareFrame()"
+                  aria-label="Agregar o editar texto del marco"
+                  (click)="togglePanel('text')"
+                >
+                  <app-icon name="type" size="h-4 w-4" />
+                  <span>Texto</span>
+                </button>
+              </div>
+            </div>
+          }
         } @else if (uploading()) {
           <!-- Barra real de progreso al subir foto o video -->
-          <div role="status" class="py-1 text-center">
-            <p class="font-bold text-snow">{{ uploadLabel() }}</p>
+          <div role="status" class="w-full py-1 text-center">
+            <p class="text-sm font-bold text-snow">{{ uploadLabel() }}</p>
             <div class="mt-2.5 h-2.5 overflow-hidden rounded-full bg-glacier-200/15">
               <div
                 class="h-full rounded-full bg-glacier-300 transition-[width] duration-200"
@@ -614,8 +927,81 @@ const KEY_FONT = 'studio_font';
               ></div>
             </div>
           </div>
+        } @else if (landscape()) {
+          <!-- Revisión en horizontal: controles compactos en la columna derecha -->
+          <p class="font-display text-center text-base font-bold italic text-snow">
+            @if (recordedVideo(); as v) {
+              Tu video ({{ formatClock(v.durationMs) }})
+            } @else if (total() > 1) {
+              {{ total() }} fotos
+            } @else {
+              Tu recuerdo
+            }
+          </p>
+
+          @if (!recordedVideo()) {
+            <div class="flex w-full flex-col gap-1.5">
+              <button
+                type="button"
+                class="chip !min-h-9 w-full justify-center !px-2.5 !text-xs"
+                [attr.aria-pressed]="openPanel() === 'frames'"
+                (click)="togglePanel('frames')"
+              >
+                <app-icon name="frame" size="h-4 w-4" />
+                <span class="truncate">{{ currentFrameName() }}</span>
+              </button>
+              <button
+                type="button"
+                class="chip !min-h-9 w-full justify-center !px-2.5 !text-xs"
+                [attr.aria-pressed]="openPanel() === 'text'"
+                [disabled]="isBareFrame()"
+                (click)="togglePanel('text')"
+              >
+                <app-icon name="type" size="h-4 w-4" />
+                Editar texto
+              </button>
+            </div>
+          } @else {
+            <div></div>
+          }
+
+          <div class="flex w-full flex-col gap-2">
+            <button
+              type="button"
+              class="btn btn-primary !min-h-11 w-full !px-3 !text-xs"
+              [disabled]="!shot() && !recordedVideo()"
+              (click)="upload()"
+            >
+              @if (recordedVideo()) {
+                Subir video
+              } @else if (total() > 1) {
+                Subir {{ total() }} fotos
+              } @else {
+                Subir al álbum
+              }
+            </button>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                class="btn btn-secondary !min-h-10 !px-0"
+                aria-label="Tomar otra"
+                (click)="retake()"
+              >
+                <app-icon name="camera" size="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary !min-h-10 !px-0"
+                aria-label="Guardar o compartir en mi celular"
+                [disabled]="!shot() && !recordedVideo()"
+                (click)="share()"
+              >
+                <app-icon name="download" size="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         } @else {
-          <!-- Controles de revisión: cambiar marco/texto (en fotos), compartir/guardar o subir -->
+          <!-- Revisión en vertical -->
           @if (!recordedVideo()) {
             <div class="mb-2.5 flex justify-center gap-2">
               <button
@@ -696,6 +1082,7 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
   readonly quickPhrases = FRAME_PHRASES;
   readonly videoDurations = VIDEO_DURATIONS;
   readonly zoomLevels = ZOOM_LEVELS;
+  readonly landscapeZoomLevels = [...ZOOM_LEVELS].reverse();
   readonly ringCircumference = RING_CIRCUMFERENCE;
   readonly formatClock = formatTimerClock;
 
@@ -721,7 +1108,7 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
   readonly fontStyle = signal<FrameFontStyle>('classic');
 
   // Hardware & cámara en vivo
-  readonly landscape = signal(window.innerWidth > window.innerHeight);
+  readonly landscape = signal(this.isLandscapeViewport());
   readonly mirror = signal(true);
   readonly zoom = signal(1);
   readonly digitalZoom = signal(1);
@@ -811,6 +1198,8 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
   private camToken = 0;
   private frameToastTimer: ReturnType<typeof setTimeout> | null = null;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly orientationHandler = () => this.onResize();
 
   // Gestos táctiles en visor (swipe marcos + pellizco zoom)
   private touchStartX = 0;
@@ -857,6 +1246,7 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
     document.body.style.overflow = 'hidden';
     this.tenant.studioActive.set(true);
     this.restoreTenantPreferences();
+    window.screen?.orientation?.addEventListener?.('change', this.orientationHandler);
 
     loadFrameAssets()
       .then((loaded) => this.assets.set(loaded))
@@ -879,6 +1269,8 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
     this.cancelled = true;
     if (this.frameToastTimer) clearTimeout(this.frameToastTimer);
     if (this.focusTimer) clearTimeout(this.focusTimer);
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    window.screen?.orientation?.removeEventListener?.('change', this.orientationHandler);
     this.recorderHandle?.cancel();
     this.recorderHandle = null;
     this.engine?.stop();
@@ -943,9 +1335,23 @@ export class PhotoStudioComponent implements OnInit, OnDestroy {
   }
 
   onResize(): void {
-    if (!this.recording()) {
-      this.landscape.set(window.innerWidth > window.innerHeight);
+    if (this.recording()) return;
+    this.landscape.set(this.isLandscapeViewport());
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    // Android Chrome ajusta innerWidth/innerHeight unos milisegundos después del evento orientationchange.
+    this.resizeTimer = setTimeout(() => {
+      if (!this.destroyed && !this.recording()) {
+        this.landscape.set(this.isLandscapeViewport());
+      }
+    }, 140);
+  }
+
+  private isLandscapeViewport(): boolean {
+    const orientationType = window.screen?.orientation?.type;
+    if (orientationType && window.innerWidth <= 1024 && navigator.maxTouchPoints > 0) {
+      return orientationType.startsWith('landscape');
     }
+    return window.innerWidth > window.innerHeight;
   }
 
   // ---------- Controles de marco y texto ----------
