@@ -309,6 +309,7 @@ export class ShellComponent implements OnInit {
       return;
     }
     saveInviteCode(scanned);
+    this.push.forget();
     this.auth.logout();
     await this.router.navigate(['/login']);
   }

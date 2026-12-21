@@ -3,12 +3,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   NgZone,
   signal,
   viewChild,
 } from '@angular/core';
+import { TenantStateService } from '../core/tenant-state.service';
 
 interface SnowParticle {
   x: number;
@@ -57,15 +59,12 @@ interface StringBulb {
         0%,
         100% {
           opacity: 0.78;
-          filter: brightness(0.94);
         }
         45% {
           opacity: 1;
-          filter: brightness(1.22);
         }
         72% {
           opacity: 0.88;
-          filter: brightness(1.04);
         }
       }
 
@@ -266,6 +265,7 @@ interface StringBulb {
 export class SnowfallComponent implements AfterViewInit {
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenantState = inject(TenantStateService);
 
   private readonly canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('snowCanvas');
 
@@ -273,8 +273,8 @@ export class SnowfallComponent implements AfterViewInit {
   readonly wirePath = signal('');
   readonly bulbs = signal<StringBulb[]>([]);
 
-  readonly stars: PolarStar[] = Array.from({ length: 22 }, (_, i) => ({
-    left: `${(i * 4.7 + ((i * 19) % 9)) % 98}%`,
+  readonly stars: PolarStar[] = Array.from({ length: 18 }, (_, i) => ({
+    left: `${(i * 5.7 + ((i * 19) % 9)) % 98}%`,
     top: `${6 + ((i * 13) % 34)}%`,
     size: `${1.6 + (i % 3) * 0.9}px`,
     delay: `${-((i * 0.57) % 4).toFixed(2)}s`,
@@ -282,11 +282,23 @@ export class SnowfallComponent implements AfterViewInit {
   }));
 
   private particles: SnowParticle[] = [];
+  private sprites: Record<'w' | 'b' | 'wb' | 'bb', HTMLCanvasElement> | null = null;
   private rafId = 0;
+  private paused = false;
+  private prefersReduced = false;
+  private lastBucket = '';
   private width = 0;
   private height = 0;
   private windTarget = 0.25;
   private windCurrent = 0.25;
+  private renderFrameFn: (() => void) | null = null;
+
+  constructor() {
+    effect(() => {
+      const studioOpen = this.tenantState.studioActive();
+      this.syncRunning(studioOpen || document.hidden);
+    });
+  }
 
   // Iconic 2000s Polar Cold Christmas bulb palette (Ice White, Glacier Blue, Holiday Red, Frost Cyan)
   private readonly bulbPalette = [
@@ -301,12 +313,17 @@ export class SnowfallComponent implements AfterViewInit {
     const canvas = this.canvasRef()?.nativeElement;
     if (!canvas) return;
 
+    this.sprites = this.buildSprites();
     this.buildGarland(window.innerWidth);
     this.setupCanvas(canvas);
 
+    let resizeTimer = 0;
     const onResize = () => {
-      this.buildGarland(window.innerWidth);
-      this.setupCanvas(canvas);
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        this.buildGarland(window.innerWidth);
+        this.setupCanvas(canvas);
+      }, 120);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -314,23 +331,78 @@ export class SnowfallComponent implements AfterViewInit {
       this.windTarget = 0.18 + normalized;
     };
 
+    const onVisibility = () => {
+      this.syncRunning(document.hidden || this.tenantState.studioActive());
+    };
+
     window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility, { passive: true });
 
     this.ngZone.runOutsideAngular(() => {
       this.startLoop(canvas);
     });
 
     this.destroyRef.onDestroy(() => {
+      window.clearTimeout(resizeTimer);
       cancelAnimationFrame(this.rafId);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('visibilitychange', onVisibility);
     });
   }
 
+  private syncRunning(shouldPause: boolean): void {
+    if (this.paused === shouldPause) return;
+    this.paused = shouldPause;
+    if (shouldPause) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    } else if (!this.prefersReduced && this.renderFrameFn && !this.rafId) {
+      this.ngZone.runOutsideAngular(() => {
+        this.rafId = requestAnimationFrame(this.renderFrameFn!);
+      });
+    }
+  }
+
+  /** Pre-renderiza 4 texturas de copo una sola vez: evita crear miles de gradientes por segundo. */
+  private buildSprites(): Record<'w' | 'b' | 'wb' | 'bb', HTMLCanvasElement> {
+    const make = (blue: boolean, bokeh: boolean): HTMLCanvasElement => {
+      const size = bokeh ? 32 : 20;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      if (!ctx) return c;
+      const half = size / 2;
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      if (blue) {
+        grad.addColorStop(0, 'rgba(240, 249, 255, 1)');
+        grad.addColorStop(bokeh ? 0.5 : 0.55, 'rgba(186, 230, 253, 0.58)');
+        grad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+      } else {
+        grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        grad.addColorStop(bokeh ? 0.5 : 0.55, 'rgba(224, 242, 254, 0.55)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return c;
+    };
+    return {
+      w: make(false, false),
+      b: make(true, false),
+      wb: make(false, true),
+      bb: make(true, true),
+    };
+  }
+
   private buildGarland(viewportWidth: number): void {
-    const isMobile = viewportWidth < 640;
-    const isTablet = viewportWidth >= 640 && viewportWidth < 1024;
+    const bucket = viewportWidth < 640 ? 'm' : viewportWidth < 1024 ? 't' : 'd';
+    if (bucket === this.lastBucket) return;
+    this.lastBucket = bucket;
+    const isMobile = bucket === 'm';
+    const isTablet = bucket === 't';
     const w = isMobile ? 420 : isTablet ? 860 : 1440;
     const swags = isMobile ? 2 : isTablet ? 3 : 5;
     const bulbsPerSwag = isMobile ? 5 : 6;
@@ -393,7 +465,7 @@ export class SnowfallComponent implements AfterViewInit {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    const targetCount = this.width < 640 ? 60 : this.width < 1024 ? 100 : 140;
+    const targetCount = this.width < 640 ? 48 : this.width < 1024 ? 76 : 108;
     if (this.particles.length === 0) {
       this.particles = Array.from({ length: targetCount }, () =>
         this.createParticle(Math.random() * this.height),
@@ -430,14 +502,20 @@ export class SnowfallComponent implements AfterViewInit {
 
   private startLoop(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx || !this.sprites) return;
+    const sprites = this.sprites;
 
     // Con "reducir movimiento" activado se dibuja la nieve quieta, una sola vez.
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced = this.prefersReduced;
 
     let tick = 0;
 
     const render = () => {
+      if (this.paused) {
+        this.rafId = 0;
+        return;
+      }
       ctx.clearRect(0, 0, this.width, this.height);
       tick += 1;
 
@@ -459,28 +537,24 @@ export class SnowfallComponent implements AfterViewInit {
           continue;
         }
 
-        const r = p.radius;
-        const spread = r * (p.isBokeh ? 2.3 : 1.6);
-        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, spread);
-        if (p.tintBlue) {
-          grad.addColorStop(0, `rgba(240, 249, 255, ${p.opacity.toFixed(3)})`);
-          grad.addColorStop(0.55, `rgba(186, 230, 253, ${(p.opacity * 0.6).toFixed(3)})`);
-          grad.addColorStop(1, 'rgba(125, 211, 252, 0)');
-        } else {
-          grad.addColorStop(0, `rgba(255, 255, 255, ${p.opacity.toFixed(3)})`);
-          grad.addColorStop(0.55, `rgba(224, 242, 254, ${(p.opacity * 0.55).toFixed(3)})`);
-          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        }
-
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, spread, 0, Math.PI * 2);
-        ctx.fill();
+        const spread = p.radius * (p.isBokeh ? 2.3 : 1.6);
+        const sprite = p.isBokeh
+          ? p.tintBlue
+            ? sprites.bb
+            : sprites.wb
+          : p.tintBlue
+            ? sprites.b
+            : sprites.w;
+        ctx.globalAlpha = p.opacity;
+        ctx.drawImage(sprite, p.x - spread, p.y - spread, spread * 2, spread * 2);
       }
+      ctx.globalAlpha = 1;
 
       if (!prefersReduced) this.rafId = requestAnimationFrame(render);
     };
 
-    this.rafId = requestAnimationFrame(render);
+    this.renderFrameFn = render;
+    this.paused = document.hidden || this.tenantState.studioActive();
+    if (!this.paused) this.rafId = requestAnimationFrame(render);
   }
 }

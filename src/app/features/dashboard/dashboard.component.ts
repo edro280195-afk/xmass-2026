@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
+import { TenantStateService } from '../../core/tenant-state.service';
 import {
   cleanName,
   countdownLabel,
@@ -348,6 +349,7 @@ export class DashboardComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
+  private readonly tenant = inject(TenantStateService);
 
   readonly event = signal<EventConfig | null>(null);
   readonly families = signal<FamilyGroup[]>([]);
@@ -496,22 +498,47 @@ export class DashboardComponent implements OnInit {
 
   async load(): Promise<void> {
     this.loadError.set('');
+
+    // Muestra al instante los datos en caché del tenant actual (0 ms) y actualiza en segundo plano.
+    const cachedEvent = this.tenant.getCached<EventConfig>('event');
+    const cachedFamilies = this.tenant.getCached<FamilyGroup[]>('families');
+    const cachedShopping = this.tenant.getCached<ShoppingItem[]>('shopping');
+    const cachedActivities = this.tenant.getCached<Activity[]>('activities');
+    const cachedSanta = this.tenant.getCached<SecretSantaResponse>('santa');
+    const cachedExpenses = this.tenant.getCached<ExpensesResponse>('expenses');
+    const cachedAnnouncements = this.tenant.getCached<Announcement[]>('announcements');
+    const cachedPhotos = this.tenant.getCached<Photo[]>('photos');
+
+    if (cachedFamilies) this.families.set(cachedFamilies);
+    if (cachedEvent) this.event.set(cachedEvent);
+    if (cachedShopping) this.shopping.set(cachedShopping);
+    if (cachedActivities) this.activities.set(cachedActivities);
+    if (cachedSanta) this.santa.set(cachedSanta);
+    if (cachedExpenses) this.expenses.set(cachedExpenses);
+    if (cachedAnnouncements) this.announcements.set(cachedAnnouncements);
+    if (cachedPhotos) this.photos.set(cachedPhotos);
+
     try {
-      const [event, families] = await Promise.all([this.api.getEvent(), this.api.getFamilies()]);
+      const [event, families] = await Promise.all([
+        this.api.getEvent(),
+        this.tenant.fetch('families', () => this.api.getFamilies()),
+      ]);
       this.families.set(families);
       this.event.set(event);
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
+      if (!this.event()) {
+        this.loadError.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
+      }
       return;
     }
 
-    // Lo demás llega después; si algo falla, el resto de la pantalla sigue funcionando.
+    // Lo demás llega en paralelo y actualiza la caché aislada de este tenant.
     const [shopping, activities, santa, expenses, announcements, photos] = await Promise.allSettled([
-      this.api.getShopping(),
-      this.api.getActivities(),
-      this.api.getSecretSanta(),
-      this.api.getExpenses(),
-      this.api.getAnnouncements(),
+      this.tenant.fetch('shopping', () => this.api.getShopping()),
+      this.tenant.fetch('activities', () => this.api.getActivities()),
+      this.tenant.fetch('santa', () => this.api.getSecretSanta()),
+      this.tenant.fetch('expenses', () => this.api.getExpenses()),
+      this.tenant.fetch('announcements', () => this.api.getAnnouncements()),
       this.api.getPhotos(),
     ]);
     if (shopping.status === 'fulfilled') this.shopping.set(shopping.value);

@@ -14,8 +14,10 @@ import { FeedbackService } from '../../core/feedback.service';
 import { errorMessage, firstName, mediaUrl } from '../../core/format';
 import { Photo } from '../../core/models';
 import { sharePhoto } from '../../core/share-photo';
+import { TenantStateService } from '../../core/tenant-state.service';
 import { IconComponent } from '../../shared/icon.component';
 import { PhotoStudioComponent } from './photo-studio.component';
+import { formatTimerClock } from './studio-capture';
 
 @Component({
   selector: 'app-photos',
@@ -26,7 +28,7 @@ import { PhotoStudioComponent } from './photo-studio.component';
     <div class="page">
       <h1 class="title rise">El álbum</h1>
       <p class="lede rise mt-2" style="--i: 1">
-        Tómense una con marco navideño o suban las que ya tienen.
+        Toma fotos, collages o videos de 10, 15 y 30 s con marcos navideños y texto personalizado.
       </p>
 
       <input #picker type="file" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="pick(picker)" />
@@ -34,11 +36,11 @@ import { PhotoStudioComponent } from './photo-studio.component';
       <div class="rise mt-5 space-y-2.5" style="--i: 2">
         <button type="button" class="btn btn-primary w-full" (click)="openStudio([])">
           <app-icon name="camera" />
-          Tomar foto con marco
+          Abrir cámara navideña
         </button>
         <button type="button" class="btn btn-secondary w-full" (click)="picker.click()">
           <app-icon name="image" />
-          Subir de mi galería
+          Enmarcar fotos de mi galería
         </button>
       </div>
 
@@ -56,8 +58,21 @@ import { PhotoStudioComponent } from './photo-studio.component';
           <ul class="mt-6 grid grid-cols-3 gap-1.5">
             @for (photo of photos(); track photo.id; let i = $index) {
               <li class="rise" [style.--i]="i < 9 ? i : 0">
-                <button type="button" class="relative block aspect-square w-full overflow-hidden rounded-xl bg-glacier-200/10 transition active:scale-95" [attr.aria-label]="'Ver foto de ' + author(photo)" (click)="open(i)">
+                <button
+                  type="button"
+                  class="relative block aspect-square w-full overflow-hidden rounded-xl bg-glacier-200/10 transition active:scale-95"
+                  [attr.aria-label]="(photo.mediaType === 'video' ? 'Ver video de ' : 'Ver foto de ') + author(photo)"
+                  (click)="open(i)"
+                >
                   <img [src]="media(photo.thumbPath)" alt="" loading="lazy" class="h-full w-full object-cover" />
+
+                  @if (photo.mediaType === 'video') {
+                    <span class="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-night-950/80 px-2 py-0.5 text-[0.68rem] font-bold text-snow backdrop-blur-sm">
+                      <app-icon name="play" [filled]="true" size="h-3 w-3" />
+                      <span class="tabular-nums">{{ formatDuration(photo.durationMs) }}</span>
+                    </span>
+                  }
+
                   @if (photo.isCover) {
                     <span class="absolute top-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-snow text-night-900" aria-label="Es la portada">
                       <app-icon name="home" size="h-4 w-4" />
@@ -72,7 +87,9 @@ import { PhotoStudioComponent } from './photo-studio.component';
             <span class="mx-auto grid h-24 w-24 place-items-center rounded-full border-2 border-dashed border-glacier-200/35 text-glacier-200">
               <app-icon name="image" size="h-10 w-10" />
             </span>
-            <p class="lede mx-auto mt-4 max-w-xs">Aquí todavía no hay nada. La primera foto siempre es la que más se recuerda.</p>
+            <p class="lede mx-auto mt-4 max-w-xs">
+              Aquí todavía no hay recuerdos. Estrena el álbum con una foto o un video navideño.
+            </p>
           </div>
         }
       }
@@ -87,7 +104,7 @@ import { PhotoStudioComponent } from './photo-studio.component';
         class="animate-fade-in fixed inset-0 z-[45] flex flex-col bg-night-950"
         role="dialog"
         aria-modal="true"
-        aria-label="Foto"
+        [attr.aria-label]="photo.mediaType === 'video' ? 'Video' : 'Foto'"
       >
         <header class="flex items-center justify-between gap-3 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
           <button type="button" class="icon-btn" aria-label="Cerrar" (click)="close()">
@@ -102,33 +119,61 @@ import { PhotoStudioComponent } from './photo-studio.component';
           </button>
         </header>
 
-        <div class="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center py-3" (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
+        <div
+          class="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center py-3"
+          (touchstart)="onTouchStart($event)"
+          (touchend)="onTouchEnd($event)"
+        >
           @for (shown of [photo]; track shown.id) {
-            <img [src]="media(shown.imagePath)" [alt]="'Foto de ' + author(shown)" class="max-h-full max-w-full object-contain" [class]="slide()" />
+            @if (shown.mediaType === 'video') {
+              <video
+                [src]="media(shown.imagePath)"
+                [poster]="media(shown.thumbPath)"
+                controls
+                autoplay
+                loop
+                playsinline
+                class="max-h-full max-w-full rounded-xl object-contain"
+                [class]="slide()"
+              ></video>
+            } @else {
+              <img
+                [src]="media(shown.imagePath)"
+                [alt]="'Foto de ' + author(shown)"
+                class="max-h-full max-w-full object-contain"
+                [class]="slide()"
+              />
+            }
           }
           @if (index()! > 0) {
-            <button type="button" class="icon-btn absolute left-2 hidden bg-night-950/60 sm:grid" aria-label="Foto anterior" (click)="move(-1)">
+            <button type="button" class="icon-btn absolute left-2 hidden bg-night-950/60 sm:grid" aria-label="Anterior" (click)="move(-1)">
               <app-icon name="back" />
             </button>
           }
           @if (index()! < photos()!.length - 1) {
-            <button type="button" class="icon-btn absolute right-2 hidden bg-night-950/60 sm:grid" aria-label="Foto siguiente" (click)="move(1)">
+            <button type="button" class="icon-btn absolute right-2 hidden bg-night-950/60 sm:grid" aria-label="Siguiente" (click)="move(1)">
               <app-icon name="chevron" />
             </button>
           }
         </div>
 
         <footer class="mx-auto flex w-full max-w-lg gap-2.5 px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          @if (auth.isAdmin()) {
+          @if (auth.isAdmin() && photo.mediaType !== 'video') {
             <button type="button" class="btn btn-secondary flex-1" [disabled]="saving()" (click)="toggleCover(photo)">
               <app-icon name="home" />
               {{ photo.isCover ? 'Quitar de portada' : 'Usar de portada' }}
             </button>
           }
           @if (photo.canDelete) {
-            <button type="button" class="btn btn-secondary" [class.flex-1]="!auth.isAdmin()" [attr.aria-label]="'Borrar foto'" (click)="remove(photo)">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [class.flex-1]="!auth.isAdmin() || photo.mediaType === 'video'"
+              [attr.aria-label]="photo.mediaType === 'video' ? 'Borrar video' : 'Borrar foto'"
+              (click)="remove(photo)"
+            >
               <app-icon name="trash" />
-              @if (!auth.isAdmin()) {
+              @if (!auth.isAdmin() || photo.mediaType === 'video') {
                 Borrar
               }
             </button>
@@ -141,6 +186,7 @@ import { PhotoStudioComponent } from './photo-studio.component';
 export class PhotosComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly tenant = inject(TenantStateService);
   private readonly feedback = inject(FeedbackService);
 
   readonly media = mediaUrl;
@@ -148,7 +194,6 @@ export class PhotosComponent implements OnInit, OnDestroy {
 
   readonly photos = signal<Photo[] | null>(null);
   readonly loadError = signal('');
-  /** Fotos que se van a enmarcar; lista vacía abre la cámara, null es cerrada. */
   readonly studio = signal<File[] | null>(null);
   readonly saving = signal(false);
   readonly index = signal<number | null>(null);
@@ -165,7 +210,13 @@ export class PhotosComponent implements OnInit, OnDestroy {
     return firstName(photo.authorName ?? '') || photo.familyAlias || 'la familia';
   }
 
+  formatDuration(ms?: number): string {
+    return formatTimerClock(ms ?? 0);
+  }
+
   async ngOnInit(): Promise<void> {
+    const cached = this.tenant.getCached<Photo[]>('photos');
+    if (cached) this.photos.set(cached);
     await this.load();
   }
 
@@ -178,7 +229,9 @@ export class PhotosComponent implements OnInit, OnDestroy {
     try {
       this.photos.set(await this.api.getPhotos());
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'No se pudo abrir el álbum.'));
+      if (!this.photos()) {
+        this.loadError.set(errorMessage(error, 'No se pudo abrir el álbum.'));
+      }
     }
   }
 
@@ -198,6 +251,7 @@ export class PhotosComponent implements OnInit, OnDestroy {
 
   async onUploaded(): Promise<void> {
     this.closeStudio();
+    this.tenant.invalidate('photos');
     await this.load();
   }
 
@@ -222,7 +276,6 @@ export class PhotosComponent implements OnInit, OnDestroy {
   }
 
   onKey(event: KeyboardEvent): void {
-    // Si hay una confirmación abierta, el teclado es suyo.
     if (this.index() === null || this.feedback.confirmation()) return;
     if (event.key === 'Escape') this.close();
     else if (event.key === 'ArrowRight') this.move(1);
@@ -242,7 +295,10 @@ export class PhotosComponent implements OnInit, OnDestroy {
     await this.feedback.run(async () => {
       const response = await fetch(mediaUrl(photo.imagePath));
       if (!response.ok) throw new Error('No se pudo descargar');
-      await sharePhoto(await response.blob(), `navidad-${photo.id.slice(0, 8)}.jpg`);
+      const blob = await response.blob();
+      const isVideo = photo.mediaType === 'video' || blob.type.startsWith('video/');
+      const ext = isVideo ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg';
+      await sharePhoto(blob, `navidad-${photo.id.slice(0, 8)}.${ext}`);
     });
   }
 
@@ -251,6 +307,7 @@ export class PhotosComponent implements OnInit, OnDestroy {
     await this.feedback.run(
       async () => {
         await this.api.updateEvent({ heroPhotoId: photo.isCover ? null : photo.id });
+        this.tenant.invalidate('photos');
         this.photos.set(await this.api.getPhotos());
       },
       photo.isCover ? 'Ya no es la portada' : 'Ahora es la portada del inicio',
@@ -259,17 +316,19 @@ export class PhotosComponent implements OnInit, OnDestroy {
   }
 
   async remove(photo: Photo): Promise<void> {
+    const isVideo = photo.mediaType === 'video';
     const accepted = await this.feedback.confirm({
-      title: 'Borrar foto',
+      title: isVideo ? 'Borrar video' : 'Borrar foto',
       message: 'Se quitará del álbum para toda la familia.',
-      confirmLabel: 'Sí, borrarla',
+      confirmLabel: 'Sí, borrar',
     });
     if (!accepted) return;
 
     const done = await this.feedback.run(async () => {
       await this.api.deletePhoto(photo.id);
+      this.tenant.invalidate('photos');
       this.photos.set(await this.api.getPhotos());
-    }, 'Foto borrada');
+    }, isVideo ? 'Video borrado' : 'Foto borrada');
     if (done) this.close();
   }
 }

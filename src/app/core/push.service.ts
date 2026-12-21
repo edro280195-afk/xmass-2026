@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 
 /**
  * Los avisos al celular. El navegador crea una "dirección" para este aparato y
- * el servidor la guarda junto con la persona que tiene la sesión abierta.
+ * el servidor la guarda estrictamente atada a la persona y a su celebración (tenant).
  */
 @Injectable({ providedIn: 'root' })
 export class PushService {
@@ -31,19 +31,31 @@ export class PushService {
       (this.permission() === 'default' || this.subscription() === null),
   );
 
-  /** Para no avisarle al servidor dos veces lo mismo. */
+  /** Para no avisarle al servidor dos veces lo mismo; incluye eventId para aislar por tenant. */
   private registered = '';
+  private cachedPublicKey: string | null = null;
+  private enabling: Promise<boolean> | null = null;
 
   constructor() {
     if (this.supported) {
       this.swPush.subscription.subscribe((subscription) => this.subscription.set(subscription));
     }
-    // Si en este celular entra otra persona, los avisos pasan a ser suyos.
+    // Si en este celular entra otra persona o cambia de celebración (tenant),
+    // la suscripción se reasocia de inmediato al tenant activo para que nada se mezcle.
     effect(() => {
       const subscription = this.subscription();
       const memberId = this.auth.member()?.id;
-      if (!subscription || !memberId) return;
-      const key = `${memberId} ${subscription.endpoint}`;
+      const eventId = this.auth.eventId();
+      if (!memberId || !eventId) {
+        this.registered = '';
+        return;
+      }
+      // Pre-calienta la llave pública VAPID para que el toque en "Activar avisos" sea instantáneo.
+      if (this.supported && !this.cachedPublicKey) {
+        untracked(() => void this.warmPublicKey());
+      }
+      if (!subscription) return;
+      const key = `${eventId}:${memberId}:${subscription.endpoint}`;
       if (key === this.registered) return;
       this.registered = key;
       untracked(() => void this.register(subscription).catch(() => (this.registered = '')));
@@ -52,15 +64,24 @@ export class PushService {
 
   /** Devuelve false si la persona dijo que no. */
   async enable(): Promise<boolean> {
+    if (this.enabling) return this.enabling;
+    this.enabling = this.enableInternal().finally(() => {
+      this.enabling = null;
+    });
+    return this.enabling;
+  }
+
+  private async enableInternal(): Promise<boolean> {
     // El permiso se pide primero: iPhone solo lo acepta justo después del toque.
     const permission = await Notification.requestPermission();
     this.permission.set(permission);
     if (permission !== 'granted') return false;
 
-    const { publicKey } = await this.api.getPushKey();
+    const publicKey = this.cachedPublicKey || (await this.api.getPushKey()).publicKey;
+    this.cachedPublicKey = publicKey;
     const subscription = await this.swPush.requestSubscription({ serverPublicKey: publicKey });
     await this.register(subscription);
-    this.registered = `${this.auth.member()?.id} ${subscription.endpoint}`;
+    this.registered = `${this.auth.eventId()}:${this.auth.member()?.id}:${subscription.endpoint}`;
     this.subscription.set(subscription);
     return true;
   }
@@ -70,10 +91,11 @@ export class PushService {
     if (!subscription) return;
     await this.api.unsubscribePush(subscription.endpoint);
     await this.swPush.unsubscribe();
+    this.registered = '';
     this.subscription.set(null);
   }
 
-  /** Al cerrar sesión: este celular deja de recibir lo de esa familia. */
+  /** Al cerrar sesión o cambiar de tenant: este celular deja de recibir lo de esa familia. */
   forget(): void {
     const subscription = this.subscription();
     this.registered = '';
@@ -89,6 +111,15 @@ export class PushService {
     const subscription = this.subscription();
     if (!subscription) return false;
     return (await this.api.testPush(subscription.endpoint)).sent;
+  }
+
+  private async warmPublicKey(): Promise<void> {
+    try {
+      const { publicKey } = await this.api.getPushKey();
+      this.cachedPublicKey = publicKey;
+    } catch {
+      // Se intentará al activar.
+    }
   }
 
   private async register(subscription: PushSubscription, wantsFun?: boolean): Promise<void> {

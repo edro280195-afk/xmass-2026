@@ -5,9 +5,24 @@ import { catchError, firstValueFrom, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { getInviteCode, saveInviteCode } from './invite';
 import { FamilyProfile, Member } from './models';
+import { TenantStateService } from './tenant-state.service';
 
 const TOKEN_KEY = 'xmass2026_token';
-const LOCAL_ONBOARDING_KEY = 'xmass2026_onboarding_seen';
+const ONBOARDING_KEY = 'onboarding_seen';
+
+/** Lee el eventId del payload JWT en el cliente (solo para aislar cachés locales). */
+function readEventIdFromToken(token: string | null): string {
+  if (!token) return '';
+  try {
+    const part = token.split('.')[1];
+    if (!part) return '';
+    const padded = part.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(atob(padded)) as { eventId?: unknown };
+    return typeof decoded.eventId === 'string' ? decoded.eventId : '';
+  } catch {
+    return '';
+  }
+}
 
 /** Lo que llena una familia al registrarse. */
 export interface NewFamily {
@@ -52,26 +67,39 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly tenant = inject(TenantStateService);
 
   readonly member = signal<Member | null>(null);
   readonly family = signal<FamilyProfile | null>(null);
+  readonly eventId = signal<string>('');
   readonly initialized = signal(false);
 
   readonly isAuthenticated = computed(() => Boolean(this.member()));
   readonly isAdmin = computed(() => Boolean(this.member()?.isAdmin));
 
   hasSeenLocalOnboarding(): boolean {
-    return localStorage.getItem(LOCAL_ONBOARDING_KEY) === 'true';
+    const currentEvent = this.eventId();
+    if (!currentEvent) return false;
+    return this.tenant.getItem(ONBOARDING_KEY, currentEvent) === 'true';
   }
 
   markLocalOnboardingSeen(): void {
-    localStorage.setItem(LOCAL_ONBOARDING_KEY, 'true');
+    const currentEvent = this.eventId();
+    if (currentEvent) this.tenant.setItem(ONBOARDING_KEY, 'true', currentEvent);
   }
 
   async restoreSession(): Promise<void> {
-    if (!localStorage.getItem(TOKEN_KEY)) {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      this.tenant.clearAll();
+      this.eventId.set('');
       this.initialized.set(true);
       return;
+    }
+    const tokenEventId = readEventIdFromToken(token);
+    if (tokenEventId) {
+      this.tenant.setTenant(tokenEventId);
+      this.eventId.set(tokenEventId);
     }
     try {
       const res = await firstValueFrom(
@@ -79,13 +107,18 @@ export class AuthService {
           `${environment.apiUrl}/auth/me`,
         ),
       );
-      this.member.set(res.member);
+      const resolvedEventId = res.member.eventId || tokenEventId;
+      this.tenant.setTenant(resolvedEventId);
+      this.eventId.set(resolvedEventId);
+      this.member.set({ ...res.member, eventId: resolvedEventId });
       this.family.set(res.family);
       this.initialized.set(true);
     } catch (error) {
       // Si solo falló el internet, se conserva la sesión para el siguiente intento.
       if (error instanceof HttpErrorResponse && error.status === 401) {
         localStorage.removeItem(TOKEN_KEY);
+        this.tenant.clearAll();
+        this.eventId.set('');
         this.initialized.set(true);
       }
       this.member.set(null);
@@ -151,14 +184,19 @@ export class AuthService {
 
   logout(): void {
     localStorage.removeItem(TOKEN_KEY);
+    this.tenant.clearAll();
+    this.eventId.set('');
     this.member.set(null);
     this.family.set(null);
     void this.router.navigate(['/login']);
   }
 
   private startSession(res: SessionResponse): void {
+    const resolvedEventId = res.member.eventId || readEventIdFromToken(res.token);
+    this.tenant.setTenant(resolvedEventId);
     localStorage.setItem(TOKEN_KEY, res.token);
-    this.member.set(res.member);
+    this.eventId.set(resolvedEventId);
+    this.member.set({ ...res.member, eventId: resolvedEventId });
     this.family.set(res.family);
     this.initialized.set(true);
   }

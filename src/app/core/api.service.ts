@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEventType, HttpRequest } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -14,6 +14,7 @@ import {
   Photo,
   PinMode,
   PlaylistResponse,
+  PlaylistTrack,
   RequirementAction,
   RsvpStatus,
   SearchTrackResult,
@@ -25,10 +26,12 @@ import {
   Wish,
   WishlistResponse,
 } from './models';
+import { TenantStateService } from './tenant-state.service';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private readonly tenant = inject(TenantStateService);
   private readonly base = environment.apiUrl;
 
   // Acceso
@@ -44,12 +47,18 @@ export class ApiService {
   }
 
   // Evento
-  getEvent() {
-    return firstValueFrom(this.http.get<EventConfig>(`${this.base}/event`));
+  getEvent(fresh = false) {
+    return this.tenant.fetch(
+      'event',
+      () => firstValueFrom(this.http.get<EventConfig>(`${this.base}/event`)),
+      fresh ? 0 : 15_000,
+    );
   }
 
-  updateEvent(payload: Partial<EventConfig>) {
-    return firstValueFrom(this.http.patch<EventConfig>(`${this.base}/event`, payload));
+  async updateEvent(payload: Partial<EventConfig>) {
+    const updated = await firstValueFrom(this.http.patch<EventConfig>(`${this.base}/event`, payload));
+    this.tenant.setCached('event', updated);
+    return updated;
   }
 
   regenerateInviteCode() {
@@ -315,16 +324,26 @@ export class ApiService {
 
   // Música
   getPlaylist() {
-    return firstValueFrom(this.http.get<PlaylistResponse>(`${this.base}/playlist`));
+    return this.tenant.fetch('playlist', () =>
+      firstValueFrom(this.http.get<PlaylistResponse>(`${this.base}/playlist`)),
+    );
   }
 
   addTrack(track: SearchTrackResult) {
-    return firstValueFrom(this.http.post(`${this.base}/playlist/tracks`, track));
+    return firstValueFrom(
+      this.http.post<PlaylistTrack & { alreadyExists?: boolean }>(
+        `${this.base}/playlist/tracks`,
+        track,
+      ),
+    );
   }
 
   toggleTrackVote(id: string) {
     return firstValueFrom(
-      this.http.post<{ voted: boolean }>(`${this.base}/playlist/tracks/${id}/vote`, {}),
+      this.http.post<{ voted: boolean; votesCount: number }>(
+        `${this.base}/playlist/tracks/${id}/vote`,
+        {},
+      ),
     );
   }
 
@@ -338,13 +357,71 @@ export class ApiService {
     );
   }
 
-  // Álbum de fotos
+  // Álbum de fotos y videos
   getPhotos() {
-    return firstValueFrom(this.http.get<Photo[]>(`${this.base}/photos`));
+    return this.tenant.fetch('photos', () =>
+      firstValueFrom(this.http.get<Photo[]>(`${this.base}/photos`)),
+    );
   }
 
-  uploadPhoto(payload: { image: string; thumb: string; width: number; height: number }) {
-    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/photos`, payload));
+  uploadPhoto(payload: {
+    image: string;
+    thumb: string;
+    caption?: string;
+    width: number;
+    height: number;
+  }) {
+    return firstValueFrom(
+      this.http.post<{ id: string; imagePath: string; thumbPath: string }>(
+        `${this.base}/photos`,
+        payload,
+      ),
+    );
+  }
+
+  /** Sube un video binario con reporte de progreso en tiempo real (0..1). */
+  async uploadVideo(
+    videoBlob: Blob,
+    meta: {
+      mimeType: string;
+      thumb: string;
+      caption?: string;
+      width: number;
+      height: number;
+      durationMs: number;
+    },
+    onProgress?: (ratio: number) => void,
+  ): Promise<{ id: string; mediaType: 'video'; durationMs: number; imagePath: string; thumbPath: string }> {
+    const metaBytes = new TextEncoder().encode(JSON.stringify(meta));
+    const header = new Uint8Array(4);
+    new DataView(header.buffer).setUint32(0, metaBytes.byteLength, false);
+    const body = new Blob([header, metaBytes, videoBlob], { type: 'application/octet-stream' });
+
+    const req = new HttpRequest('POST', `${this.base}/photos/video`, body, {
+      reportProgress: true,
+    });
+
+    let responseBody:
+      | { id: string; mediaType: 'video'; durationMs: number; imagePath: string; thumbPath: string }
+      | undefined;
+
+    await new Promise<void>((resolve, reject) => {
+      this.http.request(req).subscribe({
+        next: (event) => {
+          if (event.type === HttpEventType.UploadProgress && event.total) {
+            onProgress?.(Math.min(0.98, event.loaded / event.total));
+          } else if (event.type === HttpEventType.Response) {
+            onProgress?.(1);
+            responseBody = event.body as typeof responseBody;
+            resolve();
+          }
+        },
+        error: reject,
+      });
+    });
+
+    if (!responseBody) throw new Error('No se recibió respuesta del servidor');
+    return responseBody;
   }
 
   deletePhoto(id: string) {

@@ -8,29 +8,47 @@ interface ItunesSong {
   trackViewUrl?: string;
 }
 
-/** Busca canciones en el catálogo público de Apple: no pide cuentas ni llaves. */
-export async function searchSongs(query: string): Promise<SearchTrackResult[]> {
+const searchCache = new Map<string, SearchTrackResult[]>();
+const MAX_CACHE = 40;
+
+/** Busca canciones en el catálogo público de Apple con caché local y cancelación rápida. */
+export async function searchSongs(
+  query: string,
+  signal?: AbortSignal,
+): Promise<SearchTrackResult[]> {
+  const key = query.trim().toLowerCase();
+  if (!key) return [];
+  const cached = searchCache.get(key);
+  if (cached) return cached;
+
   const params = new URLSearchParams({
-    term: query,
+    term: query.trim(),
     media: 'music',
     entity: 'song',
     country: 'MX',
     limit: '15',
   });
-  const response = await fetch(`https://itunes.apple.com/search?${params}`);
+  const response = await fetch(`https://itunes.apple.com/search?${params}`, { signal });
   if (!response.ok) throw new Error('El buscador de canciones no respondió');
   const body = (await response.json()) as { results?: ItunesSong[] };
   const secure = (url: string | undefined) => (url?.startsWith('https://') ? url : '');
 
-  return (body.results ?? [])
+  const tracks = (body.results ?? [])
     .map((song) => ({
       title: song.trackName ?? '',
       artist: song.artistName ?? '',
-      albumArtUrl: secure(song.artworkUrl100),
+      albumArtUrl: secure(song.artworkUrl100).replace('100x100bb', '200x200bb'),
       previewUrl: secure(song.previewUrl),
       externalUrl: secure(song.trackViewUrl),
     }))
     .filter((song) => song.title && song.artist);
+
+  if (searchCache.size >= MAX_CACHE) {
+    const oldest = searchCache.keys().next().value;
+    if (oldest) searchCache.delete(oldest);
+  }
+  searchCache.set(key, tracks);
+  return tracks;
 }
 
 export interface PlaylistEmbed {

@@ -33,6 +33,7 @@ export interface EventConfig extends EventSummary {
 
 export interface Member {
   id: string;
+  eventId?: string;
   familyGroupId?: string;
   fullName: string;
   isAdult: boolean;
@@ -282,6 +283,8 @@ export interface PlaylistResponse {
 export interface Photo {
   id: string;
   caption: string;
+  mediaType?: 'photo' | 'video';
+  durationMs?: number;
   width: number;
   height: number;
   createdAt: string;
