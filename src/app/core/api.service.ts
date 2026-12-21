@@ -47,33 +47,42 @@ export class ApiService {
   }
 
   // Evento
-  getEvent(fresh = false) {
-    return this.tenant.fetch(
+  async getEvent(fresh = false) {
+    const ev = await this.tenant.fetch(
       'event',
       () => firstValueFrom(this.http.get<EventConfig>(`${this.base}/event`)),
       fresh ? 0 : 15_000,
     );
+    if (ev.title) this.tenant.celebrationTitle.set(ev.title);
+    return ev;
   }
 
   async updateEvent(payload: Partial<EventConfig>) {
     const updated = await firstValueFrom(this.http.patch<EventConfig>(`${this.base}/event`, payload));
     this.tenant.setCached('event', updated);
+    if (updated.title) this.tenant.celebrationTitle.set(updated.title);
     return updated;
   }
 
-  regenerateInviteCode() {
-    return firstValueFrom(
+  async regenerateInviteCode() {
+    const res = await firstValueFrom(
       this.http.post<{ inviteCode: string }>(`${this.base}/event/invite-code`, {}),
     );
+    this.tenant.invalidate('event');
+    return res;
   }
 
-  deleteEvent() {
-    return firstValueFrom(this.http.delete(`${this.base}/event`));
+  async deleteEvent() {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/event`));
+    this.tenant.clearAll();
+    return res;
   }
 
   // Familias
   getFamilies() {
-    return firstValueFrom(this.http.get<FamilyGroup[]>(`${this.base}/families`));
+    return this.tenant.fetch('families', () =>
+      firstValueFrom(this.http.get<FamilyGroup[]>(`${this.base}/families`)),
+    );
   }
 
   getAliasSuggestions(count = 6) {
@@ -84,7 +93,7 @@ export class ApiService {
     );
   }
 
-  createFamily(payload: {
+  async createFamily(payload: {
     name: string;
     alias?: string;
     avatarEmoji?: string;
@@ -92,10 +101,14 @@ export class ApiService {
     pin?: string | null;
     members?: Array<{ fullName: string; isAdult: boolean }>;
   }) {
-    return firstValueFrom(this.http.post<FamilyGroup>(`${this.base}/families`, payload));
+    const res = await firstValueFrom(this.http.post<FamilyGroup>(`${this.base}/families`, payload));
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('santa');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  updateFamily(
+  async updateFamily(
     id: string,
     payload: {
       name?: string;
@@ -105,41 +118,72 @@ export class ApiService {
       pin?: string | null;
     },
   ) {
-    return firstValueFrom(this.http.patch<FamilyGroup>(`${this.base}/families/${id}`, payload));
+    const res = await firstValueFrom(
+      this.http.patch<FamilyGroup>(`${this.base}/families/${id}`, payload),
+    );
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('santa');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  deleteFamily(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/families/${id}`));
+  async deleteFamily(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/families/${id}`));
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('santa');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  addMember(familyId: string, payload: { fullName: string; isAdult: boolean }) {
-    return firstValueFrom(
+  async addMember(familyId: string, payload: { fullName: string; isAdult: boolean }) {
+    const res = await firstValueFrom(
       this.http.post<{ id: string }>(`${this.base}/families/${familyId}/members`, payload),
     );
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('santa');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  updateMember(
+  async updateMember(
     memberId: string,
     payload: { fullName?: string; isAdult?: boolean; isAdmin?: boolean; rsvpStatus?: RsvpStatus },
   ) {
-    return firstValueFrom(this.http.patch(`${this.base}/families/members/${memberId}`, payload));
+    const res = await firstValueFrom(
+      this.http.patch(`${this.base}/families/members/${memberId}`, payload),
+    );
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  deleteMember(memberId: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/families/members/${memberId}`));
+  async deleteMember(memberId: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/families/members/${memberId}`));
+    this.tenant.invalidate('families');
+    this.tenant.invalidate('santa');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
   // Avisos
   getAnnouncements() {
-    return firstValueFrom(this.http.get<Announcement[]>(`${this.base}/announcements`));
+    return this.tenant.fetch('announcements', () =>
+      firstValueFrom(this.http.get<Announcement[]>(`${this.base}/announcements`)),
+    );
   }
 
-  createAnnouncement(payload: { title: string; body: string; pinned?: boolean }) {
-    return firstValueFrom(this.http.post<Announcement>(`${this.base}/announcements`, payload));
+  async createAnnouncement(payload: { title: string; body: string; pinned?: boolean }) {
+    const res = await firstValueFrom(
+      this.http.post<Announcement>(`${this.base}/announcements`, payload),
+    );
+    this.tenant.invalidate('announcements');
+    return res;
   }
 
-  deleteAnnouncement(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/announcements/${id}`));
+  async deleteAnnouncement(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/announcements/${id}`));
+    this.tenant.invalidate('announcements');
+    return res;
   }
 
   // Avisos al celular
@@ -169,72 +213,109 @@ export class ApiService {
 
   // Compras
   getShopping() {
-    return firstValueFrom(this.http.get<ShoppingItem[]>(`${this.base}/shopping`));
-  }
-
-  /** Agrega una o varias cosas de golpe. */
-  addShoppingItems(items: Array<{ title: string; quantity: string; category: ShoppingCategory }>) {
-    return firstValueFrom(this.http.post<{ added: number }>(`${this.base}/shopping/bulk`, { items }));
-  }
-
-  updateShoppingItem(id: string, action: ShoppingAction) {
-    return firstValueFrom(
-      this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { action }),
+    return this.tenant.fetch('shopping', () =>
+      firstValueFrom(this.http.get<ShoppingItem[]>(`${this.base}/shopping`)),
     );
   }
 
-  setShoppingStatus(id: string, status: ShoppingItem['status']) {
-    return firstValueFrom(this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { status }));
+  /** Agrega una o varias cosas de golpe. */
+  async addShoppingItems(items: Array<{ title: string; quantity: string; category: ShoppingCategory }>) {
+    const res = await firstValueFrom(
+      this.http.post<{ added: number }>(`${this.base}/shopping/bulk`, { items }),
+    );
+    this.tenant.invalidate('shopping');
+    return res;
   }
 
-  updateShoppingDetails(id: string, details: { quantity: string; notes: string }) {
-    return firstValueFrom(this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, details));
+  async updateShoppingItem(id: string, action: ShoppingAction) {
+    const res = await firstValueFrom(
+      this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { action }),
+    );
+    this.tenant.invalidate('shopping');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
-  deleteShoppingItem(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/shopping/${id}`));
+  async setShoppingStatus(id: string, status: ShoppingItem['status']) {
+    const res = await firstValueFrom(
+      this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, { status }),
+    );
+    this.tenant.invalidate('shopping');
+    this.tenant.invalidate('expenses');
+    return res;
+  }
+
+  async updateShoppingDetails(id: string, details: { quantity: string; notes: string }) {
+    const res = await firstValueFrom(
+      this.http.patch<ShoppingItem>(`${this.base}/shopping/${id}`, details),
+    );
+    this.tenant.invalidate('shopping');
+    return res;
+  }
+
+  async deleteShoppingItem(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/shopping/${id}`));
+    this.tenant.invalidate('shopping');
+    this.tenant.invalidate('expenses');
+    return res;
   }
 
   // Juegos
   getActivities() {
-    return firstValueFrom(this.http.get<Activity[]>(`${this.base}/activities`));
+    return this.tenant.fetch('activities', () =>
+      firstValueFrom(this.http.get<Activity[]>(`${this.base}/activities`)),
+    );
   }
 
-  createActivity(payload: {
+  async createActivity(payload: {
     title: string;
     description?: string;
     scheduledTime?: string;
     requirements?: Array<{ itemName: string; quantity?: string }>;
   }) {
-    return firstValueFrom(this.http.post<Activity>(`${this.base}/activities`, payload));
+    const res = await firstValueFrom(this.http.post<Activity>(`${this.base}/activities`, payload));
+    this.tenant.invalidate('activities');
+    return res;
   }
 
-  deleteActivity(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/activities/${id}`));
+  async deleteActivity(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/activities/${id}`));
+    this.tenant.invalidate('activities');
+    return res;
   }
 
-  addActivityRequirement(activityId: string, itemName: string) {
-    return firstValueFrom(
+  async addActivityRequirement(activityId: string, itemName: string) {
+    const res = await firstValueFrom(
       this.http.post(`${this.base}/activities/${activityId}/requirements`, { itemName }),
     );
+    this.tenant.invalidate('activities');
+    return res;
   }
 
-  updateActivityRequirement(reqId: string, action: RequirementAction) {
-    return firstValueFrom(
+  async updateActivityRequirement(reqId: string, action: RequirementAction) {
+    const res = await firstValueFrom(
       this.http.patch(`${this.base}/activities/requirements/${reqId}`, { action }),
     );
+    this.tenant.invalidate('activities');
+    return res;
   }
 
-  deleteActivityRequirement(reqId: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/activities/requirements/${reqId}`));
+  async deleteActivityRequirement(reqId: string) {
+    const res = await firstValueFrom(
+      this.http.delete(`${this.base}/activities/requirements/${reqId}`),
+    );
+    this.tenant.invalidate('activities');
+    return res;
   }
 
   // Gastos
   getExpenses() {
-    return firstValueFrom(this.http.get<ExpensesResponse>(`${this.base}/expenses`));
+    return this.tenant.fetch('expenses', () =>
+      firstValueFrom(this.http.get<ExpensesResponse>(`${this.base}/expenses`)),
+    );
   }
 
-  createExpense(payload: {
+  async createExpense(payload: {
     description: string;
     amount: number;
     paidByMemberId?: string | null;
@@ -242,50 +323,71 @@ export class ApiService {
     shoppingItemId?: string | null;
     notes?: string;
   }) {
-    return firstValueFrom(this.http.post(`${this.base}/expenses`, payload));
+    const res = await firstValueFrom(this.http.post(`${this.base}/expenses`, payload));
+    this.tenant.invalidate('expenses');
+    this.tenant.invalidate('shopping');
+    return res;
   }
 
-  updateExpense(
+  async updateExpense(
     id: string,
     payload: { description?: string; amount?: number; notes?: string },
   ) {
-    return firstValueFrom(this.http.patch(`${this.base}/expenses/${id}`, payload));
+    const res = await firstValueFrom(this.http.patch(`${this.base}/expenses/${id}`, payload));
+    this.tenant.invalidate('expenses');
+    this.tenant.invalidate('shopping');
+    return res;
   }
 
-  deleteExpense(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/expenses/${id}`));
+  async deleteExpense(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/expenses/${id}`));
+    this.tenant.invalidate('expenses');
+    this.tenant.invalidate('shopping');
+    return res;
   }
 
   // Amigo secreto
   getSecretSanta() {
-    return firstValueFrom(this.http.get<SecretSantaResponse>(`${this.base}/secret-santa`));
-  }
-
-  setSecretSantaParticipation(memberId: string, optIn: boolean) {
-    return firstValueFrom(
-      this.http.patch(`${this.base}/secret-santa/participants/${memberId}`, { optIn }),
+    return this.tenant.fetch('santa', () =>
+      firstValueFrom(this.http.get<SecretSantaResponse>(`${this.base}/secret-santa`)),
     );
   }
 
-  revealSecretSanta() {
-    return firstValueFrom(this.http.post(`${this.base}/secret-santa/reveal`, {}));
+  async setSecretSantaParticipation(memberId: string, optIn: boolean) {
+    const res = await firstValueFrom(
+      this.http.patch(`${this.base}/secret-santa/participants/${memberId}`, { optIn }),
+    );
+    this.tenant.invalidate('santa');
+    return res;
+  }
+
+  async revealSecretSanta() {
+    const res = await firstValueFrom(this.http.post(`${this.base}/secret-santa/reveal`, {}));
+    this.tenant.invalidate('santa');
+    return res;
   }
 
   /** Para quien no usa celular: ver a quién le toca a alguien de mi casa. */
-  revealSecretSantaFor(memberId: string) {
-    return firstValueFrom(
+  async revealSecretSantaFor(memberId: string) {
+    const res = await firstValueFrom(
       this.http.post<RelativeReveal>(`${this.base}/secret-santa/reveal/${memberId}`, {}),
     );
+    this.tenant.invalidate('santa');
+    return res;
   }
 
-  runSecretSantaDraw() {
-    return firstValueFrom(
+  async runSecretSantaDraw() {
+    const res = await firstValueFrom(
       this.http.post<{ drawn: boolean; note: string }>(`${this.base}/secret-santa/draw`, {}),
     );
+    this.tenant.invalidate('santa');
+    return res;
   }
 
-  resetSecretSantaDraw() {
-    return firstValueFrom(this.http.delete(`${this.base}/secret-santa/draw`));
+  async resetSecretSantaDraw() {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/secret-santa/draw`));
+    this.tenant.invalidate('santa');
+    return res;
   }
 
   // Listas de regalos
@@ -293,7 +395,7 @@ export class ApiService {
     return firstValueFrom(this.http.get<WishlistResponse>(`${this.base}/wishlist/${memberId}`));
   }
 
-  addWish(payload: {
+  async addWish(payload: {
     memberId: string;
     title?: string;
     url?: string;
@@ -301,25 +403,33 @@ export class ApiService {
     notes?: string;
     photo?: string;
   }) {
-    return firstValueFrom(this.http.post<Wish>(`${this.base}/wishlist`, payload));
+    const res = await firstValueFrom(this.http.post<Wish>(`${this.base}/wishlist`, payload));
+    this.tenant.invalidate('santa');
+    return res;
   }
 
   /** Pega uno o varios enlaces (o un regalo por renglón). */
-  importWishes(memberId: string, text: string) {
-    return firstValueFrom(
+  async importWishes(memberId: string, text: string) {
+    const res = await firstValueFrom(
       this.http.post<{ added: Wish[] }>(`${this.base}/wishlist/import`, { memberId, text }),
     );
+    this.tenant.invalidate('santa');
+    return res;
   }
 
-  updateWish(
+  async updateWish(
     id: string,
     payload: { title?: string; url?: string; price?: string; notes?: string; photo?: string },
   ) {
-    return firstValueFrom(this.http.patch<Wish>(`${this.base}/wishlist/${id}`, payload));
+    const res = await firstValueFrom(this.http.patch<Wish>(`${this.base}/wishlist/${id}`, payload));
+    this.tenant.invalidate('santa');
+    return res;
   }
 
-  deleteWish(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/wishlist/${id}`));
+  async deleteWish(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/wishlist/${id}`));
+    this.tenant.invalidate('santa');
+    return res;
   }
 
   // Música
@@ -329,32 +439,40 @@ export class ApiService {
     );
   }
 
-  addTrack(track: SearchTrackResult) {
-    return firstValueFrom(
+  async addTrack(track: SearchTrackResult) {
+    const res = await firstValueFrom(
       this.http.post<PlaylistTrack & { alreadyExists?: boolean }>(
         `${this.base}/playlist/tracks`,
         track,
       ),
     );
+    this.tenant.invalidate('playlist');
+    return res;
   }
 
-  toggleTrackVote(id: string) {
-    return firstValueFrom(
+  async toggleTrackVote(id: string) {
+    const res = await firstValueFrom(
       this.http.post<{ voted: boolean; votesCount: number }>(
         `${this.base}/playlist/tracks/${id}/vote`,
         {},
       ),
     );
+    this.tenant.invalidate('playlist');
+    return res;
   }
 
-  deleteTrack(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/playlist/tracks/${id}`));
+  async deleteTrack(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/playlist/tracks/${id}`));
+    this.tenant.invalidate('playlist');
+    return res;
   }
 
-  setPlaylistLink(url: string) {
-    return firstValueFrom(
+  async setPlaylistLink(url: string) {
+    const res = await firstValueFrom(
       this.http.patch<{ playlistUrl: string | null }>(`${this.base}/playlist/link`, { url }),
     );
+    this.tenant.invalidate('playlist');
+    return res;
   }
 
   // Álbum de fotos y videos
@@ -364,19 +482,21 @@ export class ApiService {
     );
   }
 
-  uploadPhoto(payload: {
+  async uploadPhoto(payload: {
     image: string;
     thumb: string;
     caption?: string;
     width: number;
     height: number;
   }) {
-    return firstValueFrom(
+    const res = await firstValueFrom(
       this.http.post<{ id: string; imagePath: string; thumbPath: string }>(
         `${this.base}/photos`,
         payload,
       ),
     );
+    this.tenant.invalidate('photos');
+    return res;
   }
 
   /** Sube un video binario con reporte de progreso en tiempo real (0..1). */
@@ -421,10 +541,13 @@ export class ApiService {
     });
 
     if (!responseBody) throw new Error('No se recibió respuesta del servidor');
+    this.tenant.invalidate('photos');
     return responseBody;
   }
 
-  deletePhoto(id: string) {
-    return firstValueFrom(this.http.delete(`${this.base}/photos/${id}`));
+  async deletePhoto(id: string) {
+    const res = await firstValueFrom(this.http.delete(`${this.base}/photos/${id}`));
+    this.tenant.invalidate('photos');
+    return res;
   }
 }

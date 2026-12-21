@@ -13,6 +13,7 @@ import {
   UnpricedPurchase,
 } from '../../core/models';
 import { shareText, whatsappUrl } from '../../core/share-text';
+import { TenantStateService } from '../../core/tenant-state.service';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { SheetComponent } from '../../shared/sheet.component';
@@ -227,7 +228,7 @@ import { SheetComponent } from '../../shared/sheet.component';
               name="amount"
               type="number"
               inputmode="decimal"
-              min="1"
+              min="0.01"
               step="0.01"
               placeholder="0.00"
               class="field font-display !pl-10 !text-2xl font-bold"
@@ -282,6 +283,7 @@ import { SheetComponent } from '../../shared/sheet.component';
 export class ExpensesComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly tenant = inject(TenantStateService);
   private readonly feedback = inject(FeedbackService);
 
   readonly money = formatMoney;
@@ -391,10 +393,14 @@ export class ExpensesComponent implements OnInit {
 
   async load(): Promise<void> {
     this.loadError.set('');
+    const cached = this.tenant.getCached<ExpensesResponse>('expenses');
+    if (cached) this.data.set(cached);
     try {
       this.data.set(await this.api.getExpenses());
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'No se pudieron cargar los gastos.'));
+      if (!this.data()) {
+        this.loadError.set(errorMessage(error, 'No se pudieron cargar los gastos.'));
+      }
     }
   }
 

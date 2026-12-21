@@ -5,10 +5,12 @@ import { catchError, firstValueFrom, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { getInviteCode, saveInviteCode } from './invite';
 import { FamilyProfile, Member } from './models';
+import { clearSharedText } from './shared-content';
 import { TenantStateService } from './tenant-state.service';
 
 const TOKEN_KEY = 'xmass2026_token';
 const ONBOARDING_KEY = 'onboarding_seen';
+const WELCOME_SEEN_KEY = 'xmass2026_welcome_seen';
 
 /** Lee el eventId del payload JWT en el cliente (solo para aislar cachés locales). */
 function readEventIdFromToken(token: string | null): string {
@@ -79,11 +81,14 @@ export class AuthService {
 
   hasSeenLocalOnboarding(): boolean {
     const currentEvent = this.eventId();
-    if (!currentEvent) return false;
-    return this.tenant.getItem(ONBOARDING_KEY, currentEvent) === 'true';
+    if (currentEvent) {
+      return this.tenant.getItem(ONBOARDING_KEY, currentEvent) === 'true';
+    }
+    return localStorage.getItem(WELCOME_SEEN_KEY) === 'true';
   }
 
   markLocalOnboardingSeen(): void {
+    localStorage.setItem(WELCOME_SEEN_KEY, 'true');
     const currentEvent = this.eventId();
     if (currentEvent) this.tenant.setItem(ONBOARDING_KEY, 'true', currentEvent);
   }
@@ -184,6 +189,7 @@ export class AuthService {
 
   logout(): void {
     localStorage.removeItem(TOKEN_KEY);
+    clearSharedText();
     this.tenant.clearAll();
     this.eventId.set('');
     this.member.set(null);

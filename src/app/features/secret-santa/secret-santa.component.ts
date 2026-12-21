@@ -12,9 +12,10 @@ import {
   joinNames,
 } from '../../core/format';
 import { getInviteCode } from '../../core/invite';
-import { RelativeReveal, SecretSantaPerson, SecretSantaResponse, WishlistResponse } from '../../core/models';
+import { EventConfig, RelativeReveal, SecretSantaPerson, SecretSantaResponse, WishlistResponse } from '../../core/models';
 import { takeSharedText } from '../../core/shared-content';
 import { shareText, whatsappUrl } from '../../core/share-text';
+import { TenantStateService } from '../../core/tenant-state.service';
 import { GiftBoxComponent } from '../../shared/gift-box.component';
 import { IconComponent } from '../../shared/icon.component';
 import { SheetComponent } from '../../shared/sheet.component';
@@ -99,7 +100,7 @@ interface RelativeResult extends RelativeReveal {
           }
         </ol>
 
-        <div class="rise mt-6 text-center" style="--i: 3">
+        <div class="mt-6 text-center">
           @switch (stage()) {
             @case ('join') {
               <app-gift-box class="animate-float mx-auto h-44 w-52" />
@@ -211,6 +212,7 @@ interface RelativeResult extends RelativeReveal {
             [myId]="myId()"
             [locked]="d.locked"
             [busy]="saving()"
+            [busyIds]="togglingIds()"
             [addPerson]="addRelative"
             (playToggled)="togglePlaying($event)"
             (allConfirmed)="confirmHome()"
@@ -353,6 +355,7 @@ interface RelativeResult extends RelativeReveal {
 export class SecretSantaComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly tenant = inject(TenantStateService);
   private readonly feedback = inject(FeedbackService);
 
   readonly money = formatMoney;
@@ -366,6 +369,7 @@ export class SecretSantaComponent implements OnInit {
   readonly data = signal<SecretSantaResponse | null>(null);
   readonly loadError = signal('');
   readonly saving = signal(false);
+  readonly togglingIds = signal<ReadonlySet<string>>(new Set());
   readonly opening = signal(false);
   /** El nombre empieza oculto por si alguien más está mirando. */
   readonly visible = signal(false);
@@ -445,7 +449,7 @@ export class SecretSantaComponent implements OnInit {
   private readonly reminder = computed(() => {
     const d = this.data();
     if (!d) return '';
-    const code = getInviteCode();
+    const code = this.tenant.getCached<EventConfig>('event')?.inviteCode || getInviteCode();
     const link = `${window.location.origin}/intercambio${code ? `?invitacion=${code}` : ''}`;
     const waiting = (d.locked ? this.notOpened() : d.others).map((p) => firstName(p.fullName));
 
@@ -466,10 +470,14 @@ export class SecretSantaComponent implements OnInit {
 
   async load(): Promise<void> {
     this.loadError.set('');
+    const cached = this.tenant.getCached<SecretSantaResponse>('santa');
+    if (cached) this.data.set(cached);
     try {
       await this.refresh();
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'No se pudo cargar el intercambio.'));
+      if (!this.data()) {
+        this.loadError.set(errorMessage(error, 'No se pudo cargar el intercambio.'));
+      }
     }
   }
 
@@ -507,16 +515,36 @@ export class SecretSantaComponent implements OnInit {
   }
 
   async togglePlaying(person: SecretSantaPerson): Promise<void> {
+    if (this.togglingIds().has(person.id)) return;
     const optIn = !this.isPlaying(person.id);
-    if (person.id === this.myId()) {
-      await this.setMine(optIn);
-      return;
-    }
     const who = firstName(person.fullName);
-    await this.save(
-      () => this.api.setSecretSantaParticipation(person.id, optIn),
-      optIn ? `${who} ya está en el sorteo` : `${who} salió del sorteo`,
-    );
+    const message =
+      person.id === this.myId()
+        ? optIn
+          ? 'Ya estás en el sorteo'
+          : 'Saliste del sorteo'
+        : optIn
+          ? `${who} ya está en el sorteo`
+          : `${who} salió del sorteo`;
+
+    this.setToggling(person.id, true);
+    try {
+      await this.feedback.run(async () => {
+        await this.api.setSecretSantaParticipation(person.id, optIn);
+        await this.refresh();
+      }, message);
+    } finally {
+      this.setToggling(person.id, false);
+    }
+  }
+
+  private setToggling(id: string, active: boolean): void {
+    this.togglingIds.update((curr) => {
+      const next = new Set(curr);
+      if (active) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   async confirmHome(): Promise<void> {

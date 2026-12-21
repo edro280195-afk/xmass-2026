@@ -7,6 +7,7 @@ import { FeedbackService } from '../../core/feedback.service';
 import { cleanName, errorMessage, eventDateLabels, firstName, joinNames } from '../../core/format';
 import { clearInviteCode, saveInviteCode } from '../../core/invite';
 import { EventConfig, FamilyGroup, ItineraryItem, Member, PinMode } from '../../core/models';
+import { PushService } from '../../core/push.service';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { InviteCardComponent } from '../../shared/invite-card.component';
@@ -301,6 +302,7 @@ export class AdminComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
+  private readonly push = inject(PushService);
   private readonly route = inject(ActivatedRoute);
 
   readonly name = (person: Member) => cleanName(person.fullName);
@@ -524,6 +526,7 @@ export class AdminComponent implements OnInit {
     const done = await this.feedback.run(() => this.api.deleteEvent(), 'Tu celebración se borró');
     this.saving.set(false);
     if (done) {
+      this.push.forget();
       clearInviteCode();
       this.auth.logout();
     }
@@ -546,6 +549,11 @@ export class AdminComponent implements OnInit {
         isAdult: !new RegExp(kid.source, 'i').test(line),
       }))
       .filter((m) => m.fullName);
+
+    if (members.length === 0) {
+      this.feedback.error(null, 'Escribe al menos el nombre de una persona');
+      return;
+    }
 
     const done = await this.change(
       () => this.api.createFamily({ name: this.newName().trim(), members }),

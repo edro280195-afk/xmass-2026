@@ -14,9 +14,10 @@ import { AuthService } from '../../core/auth.service';
 import { FeedbackService } from '../../core/feedback.service';
 import { errorMessage, formatMoney } from '../../core/format';
 import { getInviteCode } from '../../core/invite';
-import { FamilyGroup, ShoppingAction, ShoppingCategory, ShoppingItem } from '../../core/models';
+import { EventConfig, FamilyGroup, ShoppingAction, ShoppingCategory, ShoppingItem } from '../../core/models';
 import { sharePhoto } from '../../core/share-photo';
 import { shareText, whatsappUrl } from '../../core/share-text';
+import { TenantStateService } from '../../core/tenant-state.service';
 import { FamilyAvatarComponent } from '../../shared/family-avatar.component';
 import { IconComponent } from '../../shared/icon.component';
 import { NotifyInviteComponent } from '../../shared/notify-invite.component';
@@ -288,7 +289,7 @@ const REFRESH_MS = 20_000;
                   name="cost"
                   type="number"
                   inputmode="decimal"
-                  min="1"
+                  min="0.01"
                   step="0.01"
                   class="field !pl-8"
                   placeholder="250"
@@ -346,7 +347,7 @@ const REFRESH_MS = 20_000;
               name="buyCost"
               type="number"
               inputmode="decimal"
-              min="1"
+              min="0.01"
               step="0.01"
               placeholder="0.00"
               class="field font-display !pl-10 !text-2xl font-bold"
@@ -421,12 +422,14 @@ const REFRESH_MS = 20_000;
 export class ShoppingComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  private readonly tenant = inject(TenantStateService);
   private readonly feedback = inject(FeedbackService);
 
   readonly money = formatMoney;
   readonly items = signal<ShoppingItem[]>([]);
   private readonly families = signal<FamilyGroup[]>([]);
   private readonly eventTitle = signal('Navidad');
+  private readonly eventInviteCode = signal('');
   readonly loading = signal(true);
   readonly loadError = signal('');
   readonly saving = signal(false);
@@ -495,7 +498,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   });
 
   readonly message = computed(() => {
-    const code = getInviteCode();
+    const code = this.eventInviteCode() || getInviteCode();
     const link = `${window.location.origin}/compras${code ? `?invitacion=${code}` : ''}`;
     return listText(this.eventTitle(), listSections(this.items(), this.onlyMissing()), link);
   });
@@ -512,6 +515,16 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   async load(): Promise<void> {
     this.loadError.set('');
+    const cachedItems = this.tenant.getCached<ShoppingItem[]>('shopping');
+    const cachedFamilies = this.tenant.getCached<FamilyGroup[]>('families');
+    const cachedEvent = this.tenant.getCached<EventConfig>('event');
+    if (cachedItems && cachedFamilies && cachedEvent) {
+      this.items.set(cachedItems);
+      this.families.set(cachedFamilies);
+      this.eventTitle.set(cachedEvent.title);
+      this.eventInviteCode.set(cachedEvent.inviteCode ?? '');
+      this.loading.set(false);
+    }
     try {
       const [items, families, event] = await Promise.all([
         this.api.getShopping(),
@@ -521,9 +534,12 @@ export class ShoppingComponent implements OnInit, OnDestroy {
       this.items.set(items);
       this.families.set(families);
       this.eventTitle.set(event.title);
+      this.eventInviteCode.set(event.inviteCode ?? '');
       this.loading.set(false);
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'No se pudo cargar la lista.'));
+      if (this.loading()) {
+        this.loadError.set(errorMessage(error, 'No se pudo cargar la lista.'));
+      }
     }
   }
 

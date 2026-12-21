@@ -316,7 +316,14 @@ import { WinterSceneComponent } from '../../shared/winter-scene.component';
           @if (latestPhotos().length > 0) {
             <a routerLink="/fotos" class="grid grid-cols-3 gap-2" aria-label="Abrir el álbum de fotos">
               @for (photo of latestPhotos(); track photo.id) {
-                <img [src]="media(photo.thumbPath)" alt="" loading="lazy" class="aspect-square w-full rounded-2xl object-cover" />
+                <span class="relative block aspect-square overflow-hidden rounded-2xl bg-glacier-200/10">
+                  <img [src]="media(photo.thumbPath)" alt="" loading="lazy" class="h-full w-full object-cover" />
+                  @if (photo.mediaType === 'video') {
+                    <span class="absolute right-1.5 bottom-1.5 grid h-6 w-6 place-items-center rounded-full bg-night-950/80 text-snow">
+                      <app-icon name="play" [filled]="true" size="h-3 w-3" />
+                    </span>
+                  }
+                </span>
               }
             </a>
           } @else {

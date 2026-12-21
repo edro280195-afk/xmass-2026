@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  OnDestroy,
   OnInit,
   signal,
   viewChild,
@@ -117,7 +118,7 @@ interface FloatingFamily {
     </div>
   `,
 })
-export class OnboardingComponent implements OnInit {
+export class OnboardingComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly trail = viewChild(FrostTrailComponent);
@@ -125,6 +126,7 @@ export class OnboardingComponent implements OnInit {
   private touchX = 0;
   private touchY = 0;
   private moving = false;
+  private moveTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly index = signal(0);
   readonly motion = signal('animate-frost-in-right');
@@ -164,6 +166,10 @@ export class OnboardingComponent implements OnInit {
     if (!this.auth.initialized()) await this.auth.restoreSession();
   }
 
+  ngOnDestroy(): void {
+    if (this.moveTimer) clearTimeout(this.moveTimer);
+  }
+
   go(direction: Direction): void {
     this.goTo(this.index() + (direction === 'next' ? 1 : -1));
   }
@@ -177,7 +183,8 @@ export class OnboardingComponent implements OnInit {
     this.motion.set(direction === 'next' ? 'animate-frost-out-left' : 'animate-frost-out-right');
     this.trail()?.burst(direction);
 
-    setTimeout(() => {
+    this.moveTimer = setTimeout(() => {
+      this.moveTimer = null;
       this.index.set(target);
       this.motion.set(direction === 'next' ? 'animate-frost-in-right' : 'animate-frost-in-left');
       this.moving = false;

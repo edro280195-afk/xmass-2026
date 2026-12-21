@@ -46,7 +46,7 @@ import { SantaPlayer } from './santa.types';
               class="flex h-11 w-16 shrink-0 items-center justify-end disabled:opacity-60"
               [attr.aria-checked]="person.playing"
               [attr.aria-label]="name(person.fullName) + ' juega en el amigo secreto'"
-              [disabled]="busy()"
+              [disabled]="busy() || busyIds().has(person.id)"
               (click)="playToggled.emit(person)"
             >
               <span
@@ -68,7 +68,7 @@ import { SantaPlayer } from './santa.types';
               type="button"
               class="btn btn-secondary btn-sm shrink-0"
               [attr.aria-label]="'Ver a quién le regala ' + short(person.fullName)"
-              [disabled]="busy()"
+              [disabled]="busy() || busyIds().has(person.id)"
               (click)="seeFor.emit(person)"
             >
               <app-icon name="eye" size="h-4 w-4" />
@@ -120,6 +120,7 @@ export class SantaHomeComponent {
   readonly myId = input.required<string>();
   readonly locked = input(false);
   readonly busy = input(false);
+  readonly busyIds = input<ReadonlySet<string>>(new Set());
   /** Registra a alguien que faltaba; responde si se pudo, para no borrar lo escrito. */
   readonly addPerson = input.required<(fullName: string, isAdult: boolean) => Promise<boolean>>();
 

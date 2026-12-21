@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   inject,
+  OnDestroy,
   OnInit,
   signal,
   viewChild,
@@ -64,7 +65,7 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div
+    <main
       class="relative z-10 mx-auto flex min-h-dvh w-full max-w-xl flex-col overflow-x-clip px-6 pt-[calc(env(safe-area-inset-top)+4rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
     >
       <div class="flex min-h-11 items-center">
@@ -449,7 +450,13 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
               <p class="lede mx-auto mt-2 max-w-xs text-center">
                 4 números que recuerden fácil. Con él entra cada quien desde su celular.
               </p>
-              <app-pin-pad class="mt-auto pt-6" [(pin)]="pin" [error]="error()" [busy]="busy()" />
+              <app-pin-pad
+                class="mt-auto pt-6"
+                [pin]="pin()"
+                (pinChange)="onPinChange($event)"
+                [error]="error()"
+                [busy]="busy()"
+              />
               <button
                 type="button"
                 class="btn btn-primary mt-6 w-full"
@@ -465,7 +472,7 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
           }
         </div>
       </div>
-    </div>
+    </main>
 
     @if (showPrivacy()) {
       <app-sheet title="Cómo cuidamos tus datos" (closed)="showPrivacy.set(false)">
@@ -474,7 +481,7 @@ const DEFAULT_EVENT_DATE = '2026-12-24T20:00';
     }
   `,
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly feedback = inject(FeedbackService);
@@ -522,6 +529,11 @@ export class LoginComponent implements OnInit {
   );
 
   private nextPersonId = 2;
+  private navTimer: ReturnType<typeof setTimeout> | null = null;
+
+  ngOnDestroy(): void {
+    if (this.navTimer) clearTimeout(this.navTimer);
+  }
 
   /** Al crear hay un paso más (el de la celebración) antes de los de la casa. */
   step(homeStep: number): string {
@@ -557,6 +569,9 @@ export class LoginComponent implements OnInit {
     } catch (error) {
       const badCode =
         error instanceof HttpErrorResponse && (error.status === 401 || error.status === 429);
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        clearInviteCode();
+      }
       this.error.set(errorMessage(error, 'Intenta de nuevo en un momento.'));
       this.view.set(badCode ? 'code' : 'offline');
     }
@@ -719,10 +734,12 @@ export class LoginComponent implements OnInit {
   }
 
   go(view: View, direction: 'next' | 'prev'): void {
+    if (this.navTimer) clearTimeout(this.navTimer);
     this.error.set('');
     this.motion.set(direction === 'next' ? 'animate-frost-out-left' : 'animate-frost-out-right');
     this.trail()?.burst(direction);
-    setTimeout(() => {
+    this.navTimer = setTimeout(() => {
+      this.navTimer = null;
       this.view.set(view);
       this.motion.set(direction === 'next' ? 'animate-frost-in-right' : 'animate-frost-in-left');
       window.scrollTo({ top: 0 });

@@ -9,6 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { FeedbackService } from '../core/feedback.service';
 import { IconComponent } from './icon.component';
 
 let openSheets = 0;
@@ -18,9 +19,12 @@ let openSheets = 0;
   selector: 'app-sheet',
   imports: [IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'closed.emit()' },
+  host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
-    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+    <div
+      class="fixed inset-0 flex items-end justify-center sm:items-center sm:p-6"
+      [class]="elevated() ? 'z-[60]' : 'z-50'"
+    >
       <div
         class="animate-fade-in absolute inset-0 bg-night-950/75 backdrop-blur-sm"
         (click)="closed.emit()"
@@ -50,7 +54,11 @@ let openSheets = 0;
   `,
 })
 export class SheetComponent implements AfterViewInit {
+  private readonly feedback = inject(FeedbackService);
+
   readonly title = input.required<string>();
+  /** Las confirmaciones suben por encima de cualquier hoja ya abierta. */
+  readonly elevated = input(false);
   readonly closed = output<void>();
 
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
@@ -61,7 +69,7 @@ export class SheetComponent implements AfterViewInit {
     document.body.style.overflow = 'hidden';
 
     inject(DestroyRef).onDestroy(() => {
-      openSheets--;
+      openSheets = Math.max(0, openSheets - 1);
       if (openSheets === 0) document.body.style.overflow = '';
       this.previousFocus?.focus?.({ preventScroll: true });
     });
@@ -69,5 +77,11 @@ export class SheetComponent implements AfterViewInit {
 
   ngAfterViewInit(): void {
     this.panel().nativeElement.focus({ preventScroll: true });
+  }
+
+  onEscape(): void {
+    // Si hay una confirmación encima, Escape solo cierra la confirmación.
+    if (!this.elevated() && this.feedback.confirmation()) return;
+    this.closed.emit();
   }
 }

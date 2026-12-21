@@ -31,7 +31,7 @@ import { SheetComponent } from './sheet.component';
     </div>
 
     @if (feedback.confirmation(); as request) {
-      <app-sheet [title]="request.title" (closed)="feedback.answer(false)">
+      <app-sheet [title]="request.title" [elevated]="true" (closed)="feedback.answer(false)">
         <p class="lede">{{ request.message }}</p>
         <div class="mt-6 grid gap-2.5">
           <button type="button" class="btn btn-primary" (click)="feedback.answer(true)">

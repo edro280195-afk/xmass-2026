@@ -24,3 +24,8 @@ export function takeSharedText(): string {
   sessionStorage.removeItem(SHARED_KEY);
   return shared;
 }
+
+/** Limpia cualquier texto compartido al cerrar sesión para aislar tenants. */
+export function clearSharedText(): void {
+  sessionStorage.removeItem(SHARED_KEY);
+}

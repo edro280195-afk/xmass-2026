@@ -7,6 +7,7 @@ import { FeedbackService } from '../core/feedback.service';
 import { cleanName } from '../core/format';
 import { PushService } from '../core/push.service';
 import { saveInviteCode, takeScannedCode } from '../core/invite';
+import { TenantStateService } from '../core/tenant-state.service';
 import { FamilyAvatarComponent } from './family-avatar.component';
 import { FAMILY_EMBLEMS, FestiveIconComponent } from './festive-icon.component';
 import { IconComponent, IconName } from './icon.component';
@@ -250,9 +251,10 @@ export class ShellComponent implements OnInit {
   private readonly feedback = inject(FeedbackService);
   private readonly router = inject(Router);
   private readonly push = inject(PushService);
+  private readonly tenant = inject(TenantStateService);
 
-  /** El nombre que cada familia le puso a su Navidad. */
-  readonly celebration = signal('Navidad 2026');
+  /** El nombre que cada familia le puso a su Navidad (sincronizado al instante). */
+  readonly celebration = this.tenant.celebrationTitle;
 
   readonly mainLinks: NavLink[] = [
     { path: '/', label: 'Inicio', icon: 'home' },
@@ -287,8 +289,7 @@ export class ShellComponent implements OnInit {
     const scanned = takeScannedCode();
     // Guarda el código en este dispositivo para poder volver a entrar.
     try {
-      const { inviteCode, title } = await this.api.getEvent();
-      if (title) this.celebration.set(title);
+      const { inviteCode } = await this.api.getEvent();
       if (!inviteCode) return;
       if (scanned && scanned !== inviteCode) await this.offerSwitch(scanned, inviteCode);
       else saveInviteCode(inviteCode);

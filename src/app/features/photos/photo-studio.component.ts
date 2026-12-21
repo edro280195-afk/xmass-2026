@@ -86,7 +86,7 @@ const KEY_FONT = 'studio_font';
   },
   template: `
     <div
-      class="animate-fade-in fixed inset-0 z-[45] flex h-[100dvh] flex-col bg-night-950 select-none"
+      class="fixed inset-0 z-50 flex h-[100dvh] flex-col bg-night-950 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Cámara navideña"
@@ -255,29 +255,6 @@ const KEY_FONT = 'studio_font';
                 >
                   {{ countdown() }}
                 </p>
-              }
-
-              <!-- Pastilla flotante de Zoom (0.5×, 1×, 2×, 3×) -->
-              @if (cameraStatus() === 'ready') {
-                <div
-                  class="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-glacier-200/20 bg-night-950/72 p-1 backdrop-blur-md"
-                  (click)="$event.stopPropagation()"
-                >
-                  @for (z of zoomLevels; track z) {
-                    <button
-                      type="button"
-                      class="grid h-8 min-w-9 place-items-center rounded-full px-2 text-xs font-bold tabular-nums transition"
-                      [class]="
-                        zoom() === z
-                          ? 'bg-snow text-night-950'
-                          : 'text-mist hover:text-snow'
-                      "
-                      (click)="setZoom(z)"
-                    >
-                      {{ z === 0.5 ? '.5×' : z + '×' }}
-                    </button>
-                  }
-                </div>
               }
 
               <!-- Estado de arranque -->
@@ -453,6 +430,28 @@ const KEY_FONT = 'studio_font';
       <!-- Controles inferiores -->
       <footer class="mx-auto w-full max-w-lg shrink-0 px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.85rem)]">
         @if (screen() === 'camera') {
+          <!-- Pastilla de Zoom fuera del marco para no tapar nunca el texto ni los adornos -->
+          @if (cameraStatus() === 'ready') {
+            <div class="mb-2 flex justify-center">
+              <div class="inline-flex items-center gap-1 rounded-full border border-glacier-200/20 bg-night-900/90 p-1">
+                @for (z of zoomLevels; track z) {
+                  <button
+                    type="button"
+                    class="grid h-7 min-w-9 place-items-center rounded-full px-2 text-xs font-bold tabular-nums transition"
+                    [class]="
+                      zoom() === z
+                        ? 'bg-snow text-night-950'
+                        : 'text-mist hover:text-snow'
+                    "
+                    (click)="setZoom(z)"
+                  >
+                    {{ z === 0.5 ? '.5×' : z + '×' }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
           <!-- Selector de duración de video (10, 15 y 30 s) -->
           @if (captureMode() === 'video' && !recording()) {
             <div class="mb-2.5 flex items-center justify-center gap-1.5 animate-fade-in">

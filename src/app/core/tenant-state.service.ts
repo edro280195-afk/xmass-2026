@@ -20,12 +20,15 @@ export class TenantStateService {
 
   /** Pausa animaciones pesadas de fondo (nieve) cuando la cámara a pantalla completa está abierta. */
   readonly studioActive = signal(false);
+  /** Título en vivo de la celebración del tenant activo para sincronizar el encabezado. */
+  readonly celebrationTitle = signal('Navidad 2026');
 
   setTenant(eventId: string | null | undefined): void {
     const next = (eventId ?? '').trim();
     if (next !== this.currentTenant) {
       this.cache.clear();
       this.inflight.clear();
+      this.celebrationTitle.set('Navidad 2026');
       this.currentTenant = next;
     }
   }
@@ -37,6 +40,7 @@ export class TenantStateService {
   clearAll(): void {
     this.cache.clear();
     this.inflight.clear();
+    this.celebrationTitle.set('Navidad 2026');
     this.currentTenant = '';
   }
 
